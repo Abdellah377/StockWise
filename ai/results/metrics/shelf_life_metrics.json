@@ -1,0 +1,687 @@
+{
+  "model_version": "xgboost-quality-v1",
+  "selected_features": "core+category+weights",
+  "optional_features": [
+    "CATEGORY"
+  ],
+  "weighted": true,
+  "best_iteration": 497,
+  "hyperparameters": {
+    "n_estimators": 500,
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "random_state": 42,
+    "early_stopping_rounds": 40,
+    "objective": "reg:absoluteerror",
+    "device": "cpu",
+    "n_jobs": 4,
+    "verbosity": 0
+  },
+  "validation_candidates": [
+    {
+      "name": "core",
+      "weighted": false,
+      "label": "core",
+      "overall": {
+        "n": 3913,
+        "mae": 7.662972101120103,
+        "rmse": 14.606146193470286,
+        "r2": 0.9835941720652795,
+        "within_1_day": 0.26705852287247633,
+        "mean_signed_error": -0.3219374320994603,
+        "overestimate_rate": 0.5486838742652697,
+        "overestimate_by_more_than_1_day": 0.39867109634551495
+      },
+      "macro_perishable_mae": 2.1904414174742275,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 2.60285057508166,
+        "rmse": 6.0437256746647625,
+        "r2": 0.48349335029196916,
+        "within_1_day": 0.37999224505622337,
+        "mean_signed_error": 0.47403998411296294,
+        "overestimate_rate": 0.5742535866614967,
+        "overestimate_by_more_than_1_day": 0.3586661496704149
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 17.445620838491276,
+        "rmse": 23.5620227869913,
+        "r2": 0.8588594698837096,
+        "within_1_day": 0.04872563718140929,
+        "mean_signed_error": -1.8607873244621587,
+        "overestimate_rate": 0.4992503748125937,
+        "overestimate_by_more_than_1_day": 0.4760119940029985
+      },
+      "median_ingredient_mae": 3.183967187696574
+    },
+    {
+      "name": "core+humidity",
+      "weighted": false,
+      "label": "core+humidity",
+      "overall": {
+        "n": 3913,
+        "mae": 7.093322030373571,
+        "rmse": 13.029605698410094,
+        "r2": 0.9869446231476834,
+        "within_1_day": 0.2726808075645285,
+        "mean_signed_error": -0.4199573665975367,
+        "overestimate_rate": 0.53156146179402,
+        "overestimate_by_more_than_1_day": 0.3825709174546384
+      },
+      "macro_perishable_mae": 1.9991435112600051,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 2.1851941269149657,
+        "rmse": 4.7973965784181285,
+        "r2": 0.6745549484642197,
+        "within_1_day": 0.3966653741760372,
+        "mean_signed_error": 0.24850291370501948,
+        "overestimate_rate": 0.5509887553315238,
+        "overestimate_by_more_than_1_day": 0.33229934082977897
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 16.582124026640244,
+        "rmse": 21.29532353855447,
+        "r2": 0.8847090849075168,
+        "within_1_day": 0.03298350824587706,
+        "mean_signed_error": -1.7122805022049523,
+        "overestimate_rate": 0.49400299850074963,
+        "overestimate_by_more_than_1_day": 0.47976011994003
+      },
+      "median_ingredient_mae": 3.2408479168301536
+    },
+    {
+      "name": "core+month",
+      "weighted": false,
+      "label": "core+month",
+      "overall": {
+        "n": 3913,
+        "mae": 7.485374476432176,
+        "rmse": 14.06788977515784,
+        "r2": 0.984781046864985,
+        "within_1_day": 0.24354715052389472,
+        "mean_signed_error": -0.21588477243852836,
+        "overestimate_rate": 0.556350626118068,
+        "overestimate_by_more_than_1_day": 0.41707130079223104
+      },
+      "macro_perishable_mae": 2.2800140897905465,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 2.7039235414386074,
+        "rmse": 6.330823478678469,
+        "r2": 0.43325612018809123,
+        "within_1_day": 0.3512989530825901,
+        "mean_signed_error": 0.5815698801344473,
+        "overestimate_rate": 0.5858860023264831,
+        "overestimate_by_more_than_1_day": 0.3830942225668864
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 16.72927399768286,
+        "rmse": 22.42829201079715,
+        "r2": 0.8721151775966656,
+        "within_1_day": 0.03523238380809595,
+        "mean_signed_error": -1.7575905812733892,
+        "overestimate_rate": 0.4992503748125937,
+        "overestimate_by_more_than_1_day": 0.4827586206896552
+      },
+      "median_ingredient_mae": 2.9864943514064866
+    },
+    {
+      "name": "core+category",
+      "weighted": false,
+      "label": "core+category",
+      "overall": {
+        "n": 3913,
+        "mae": 6.634905767389768,
+        "rmse": 12.3916612837329,
+        "r2": 0.9881917392799715,
+        "within_1_day": 0.3266036289292103,
+        "mean_signed_error": -0.3466835375099331,
+        "overestimate_rate": 0.5594173268591873,
+        "overestimate_by_more_than_1_day": 0.3680040889343215
+      },
+      "macro_perishable_mae": 1.518778684870765,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 1.7587307545566984,
+        "rmse": 3.2882909542623615,
+        "r2": 0.8471002040510303,
+        "within_1_day": 0.47343931756494767,
+        "mean_signed_error": 0.07213067550236701,
+        "overestimate_rate": 0.5882124854594805,
+        "overestimate_by_more_than_1_day": 0.30515703761147733
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 16.061933771959847,
+        "rmse": 20.724645531201016,
+        "r2": 0.8908054850630966,
+        "within_1_day": 0.04272863568215892,
+        "mean_signed_error": -1.156370085754852,
+        "overestimate_rate": 0.5037481259370314,
+        "overestimate_by_more_than_1_day": 0.48950524737631185
+      },
+      "median_ingredient_mae": 2.0107851800464447
+    },
+    {
+      "name": "core+humidity+month+category",
+      "weighted": false,
+      "label": "core+humidity+month+category",
+      "overall": {
+        "n": 3913,
+        "mae": 6.597378804811333,
+        "rmse": 12.297051321992269,
+        "r2": 0.9883713623757041,
+        "within_1_day": 0.31893687707641194,
+        "mean_signed_error": -0.22793653875459896,
+        "overestimate_rate": 0.53156146179402,
+        "overestimate_by_more_than_1_day": 0.3618706874520828
+      },
+      "macro_perishable_mae": 1.8615405738634632,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 1.958680792539422,
+        "rmse": 4.569338991941131,
+        "r2": 0.7047613655054561,
+        "within_1_day": 0.46529662659945714,
+        "mean_signed_error": 0.2086554930602085,
+        "overestimate_rate": 0.5459480418766964,
+        "overestimate_by_more_than_1_day": 0.2966265994571539
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 15.565296476212577,
+        "rmse": 20.07981427953563,
+        "r2": 0.8974947794812922,
+        "within_1_day": 0.035982008995502246,
+        "mean_signed_error": -1.0719926482376487,
+        "overestimate_rate": 0.5037481259370314,
+        "overestimate_by_more_than_1_day": 0.48800599700149927
+      },
+      "median_ingredient_mae": 3.0288634203729177
+    },
+    {
+      "name": "core+category+weights",
+      "weighted": true,
+      "label": "core+category+weights",
+      "overall": {
+        "n": 3913,
+        "mae": 25.598583559573473,
+        "rmse": 63.45493619257761,
+        "r2": 0.6903595503762372,
+        "within_1_day": 0.4150268336314848,
+        "mean_signed_error": -20.276338825354088,
+        "overestimate_rate": 0.418860209557884,
+        "overestimate_by_more_than_1_day": 0.19729108101201123
+      },
+      "macro_perishable_mae": 1.054325803484595,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 1.5168555332575255,
+        "rmse": 2.853985897225526,
+        "r2": 0.8848218560471757,
+        "within_1_day": 0.6203955021326095,
+        "mean_signed_error": -0.6460659963047379,
+        "overestimate_rate": 0.4664598681659558,
+        "overestimate_by_more_than_1_day": 0.13493602171384259
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 72.15538759245865,
+        "rmse": 108.60572381656716,
+        "r2": -1.998693164385764,
+        "within_1_day": 0.017991004497751123,
+        "mean_signed_error": -58.22721860505294,
+        "overestimate_rate": 0.3268365817091454,
+        "overestimate_by_more_than_1_day": 0.31784107946026985
+      },
+      "median_ingredient_mae": 2.088233051300049
+    }
+  ],
+  "validation_baselines": {
+    "Global mean": {
+      "label": "Global mean",
+      "overall": {
+        "n": 3913,
+        "mae": 101.97551300085988,
+        "rmse": 114.03638625472249,
+        "r2": -3.1680807504930186e-05,
+        "within_1_day": 0.0002555583950932788,
+        "mean_signed_error": -0.6418516890189885,
+        "overestimate_rate": 0.6593406593406593,
+        "overestimate_by_more_than_1_day": 0.6593406593406593
+      },
+      "macro_perishable_mae": 79.67598886802129,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 76.8732363141345,
+        "rmse": 77.33183721863493,
+        "r2": -83.56352663271863,
+        "within_1_day": 0.0,
+        "mean_signed_error": 76.8732363141345,
+        "overestimate_rate": 1.0,
+        "overestimate_by_more_than_1_day": 1.0
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 150.50532677527121,
+        "rmse": 163.04552357146144,
+        "r2": -5.758407286158559,
+        "within_1_day": 0.0007496251874062968,
+        "mean_signed_error": -150.500481344291,
+        "overestimate_rate": 0.0007496251874062968,
+        "overestimate_by_more_than_1_day": 0.0007496251874062968
+      },
+      "median_ingredient_mae": 81.69023579713824
+    },
+    "Ingredient mean": {
+      "label": "Ingredient mean",
+      "overall": {
+        "n": 3913,
+        "mae": 9.474780257629737,
+        "rmse": 18.511978707268536,
+        "r2": 0.9736468490236794,
+        "within_1_day": 0.3470483005366726,
+        "mean_signed_error": -0.06318332013002874,
+        "overestimate_rate": 0.5203168924099156,
+        "overestimate_by_more_than_1_day": 0.32813697929977
+      },
+      "macro_perishable_mae": 1.3442372696464302,
+      "perishable_rows": {
+        "n": 2579,
+        "mae": 1.9125079067121908,
+        "rmse": 3.15430307365779,
+        "r2": 0.859306747843451,
+        "within_1_day": 0.5098875533152385,
+        "mean_signed_error": 0.0035157845860641196,
+        "overestimate_rate": 0.5242341993020551,
+        "overestimate_by_more_than_1_day": 0.2419542458317177
+      },
+      "long_life_rows": {
+        "n": 1334,
+        "mae": 24.094795544748447,
+        "rmse": 31.400338647170226,
+        "r2": 0.7493340958657275,
+        "within_1_day": 0.03223388305847077,
+        "mean_signed_error": -0.19213158929254986,
+        "overestimate_rate": 0.512743628185907,
+        "overestimate_by_more_than_1_day": 0.4947526236881559
+      },
+      "median_ingredient_mae": 2.6729455827274733
+    }
+  },
+  "validation_selected": {
+    "label": "core+category+weights",
+    "overall": {
+      "n": 3913,
+      "mae": 25.598583559573473,
+      "rmse": 63.45493619257761,
+      "r2": 0.6903595503762372,
+      "within_1_day": 0.4150268336314848,
+      "mean_signed_error": -20.276338825354088,
+      "overestimate_rate": 0.418860209557884,
+      "overestimate_by_more_than_1_day": 0.19729108101201123
+    },
+    "macro_perishable_mae": 1.054325803484595,
+    "perishable_rows": {
+      "n": 2579,
+      "mae": 1.5168555332575255,
+      "rmse": 2.853985897225526,
+      "r2": 0.8848218560471757,
+      "within_1_day": 0.6203955021326095,
+      "mean_signed_error": -0.6460659963047379,
+      "overestimate_rate": 0.4664598681659558,
+      "overestimate_by_more_than_1_day": 0.13493602171384259
+    },
+    "long_life_rows": {
+      "n": 1334,
+      "mae": 72.15538759245865,
+      "rmse": 108.60572381656716,
+      "r2": -1.998693164385764,
+      "within_1_day": 0.017991004497751123,
+      "mean_signed_error": -58.22721860505294,
+      "overestimate_rate": 0.3268365817091454,
+      "overestimate_by_more_than_1_day": 0.31784107946026985
+    },
+    "median_ingredient_mae": 2.088233051300049
+  },
+  "test_selected": {
+    "label": "core+category+weights",
+    "overall": {
+      "n": 3835,
+      "mae": 24.982396106194642,
+      "rmse": 60.043316650788675,
+      "r2": 0.7245305699354065,
+      "within_1_day": 0.4033898305084746,
+      "mean_signed_error": -19.846778018269422,
+      "overestimate_rate": 0.4059973924380704,
+      "overestimate_by_more_than_1_day": 0.196870925684485
+    },
+    "macro_perishable_mae": 1.0605599646516313,
+    "perishable_rows": {
+      "n": 2519,
+      "mae": 1.5684292456279345,
+      "rmse": 2.9042675121090884,
+      "r2": 0.8870596483782952,
+      "within_1_day": 0.6018261214767765,
+      "mean_signed_error": -0.6522155714536669,
+      "overestimate_rate": 0.46010321556173084,
+      "overestimate_by_more_than_1_day": 0.14807463279079
+    },
+    "long_life_rows": {
+      "n": 1316,
+      "mae": 69.7998600285104,
+      "rmse": 102.42016066699738,
+      "r2": -1.9360374582965436,
+      "within_1_day": 0.023556231003039513,
+      "mean_signed_error": -56.58773759541903,
+      "overestimate_rate": 0.30243161094224924,
+      "overestimate_by_more_than_1_day": 0.29027355623100304
+    },
+    "median_ingredient_mae": 2.1911824713362025
+  },
+  "test_ingredient_mean": {
+    "overall": {
+      "n": 3835,
+      "mae": 9.502545912114403,
+      "rmse": 18.243129452249967,
+      "r2": 0.9745702118042825,
+      "within_1_day": 0.32229465449804434,
+      "mean_signed_error": -0.1155870629624973,
+      "overestimate_rate": 0.5040417209908735,
+      "overestimate_by_more_than_1_day": 0.33820078226857886
+    },
+    "macro_perishable_mae": 1.3612972880423817,
+    "perishable_rows": {
+      "n": 2519,
+      "mae": 1.9558966544152134,
+      "rmse": 3.1350671179012535,
+      "r2": 0.8683958489523346,
+      "within_1_day": 0.4720127034537515,
+      "mean_signed_error": 0.03272677496604356,
+      "overestimate_rate": 0.5101230647082176,
+      "overestimate_by_more_than_1_day": 0.26518459706232633
+    },
+    "long_life_rows": {
+      "n": 1316,
+      "mae": 23.947841869670828,
+      "rmse": 30.839012166578918,
+      "r2": 0.7338100815961972,
+      "within_1_day": 0.03571428571428571,
+      "mean_signed_error": -0.3994795840430402,
+      "overestimate_rate": 0.49240121580547114,
+      "overestimate_by_more_than_1_day": 0.47796352583586627
+    },
+    "median_ingredient_mae": 2.434377241214439
+  },
+  "test_global_mean": {
+    "label": "Global mean",
+    "overall": {
+      "n": 3835,
+      "mae": 102.62346249386107,
+      "rmse": 114.41522555711562,
+      "r2": -0.0002572442799388952,
+      "within_1_day": 0.0,
+      "mean_signed_error": -1.8348511215927281,
+      "overestimate_rate": 0.656844850065189,
+      "overestimate_by_more_than_1_day": 0.656844850065189
+    },
+    "macro_perishable_mae": 79.60637118131983,
+    "perishable_rows": {
+      "n": 2519,
+      "mae": 76.72177939909669,
+      "rmse": 77.20696106599775,
+      "r2": -78.81579048290648,
+      "within_1_day": 0.0,
+      "mean_signed_error": 76.72177939909669,
+      "overestimate_rate": 1.0,
+      "overestimate_by_more_than_1_day": 1.0
+    },
+    "long_life_rows": {
+      "n": 1316,
+      "mae": 152.20274799212208,
+      "rmse": 163.51905545320164,
+      "r2": -6.483890527653467,
+      "within_1_day": 0.0,
+      "mean_signed_error": -152.20274799212208,
+      "overestimate_rate": 0.0,
+      "overestimate_by_more_than_1_day": 0.0
+    },
+    "median_ingredient_mae": 81.58606913047159
+  },
+  "test_mae_by_category": [
+    {
+      "n": 78,
+      "mae": 0.14958514540623397,
+      "rmse": 0.2591365446534759,
+      "r2": 0.5113023450397692,
+      "within_1_day": 1.0,
+      "mean_signed_error": -0.02116747315113361,
+      "overestimate_rate": 0.5256410256410257,
+      "overestimate_by_more_than_1_day": 0.0,
+      "category": "Bakery",
+      "perishable": true
+    },
+    {
+      "n": 549,
+      "mae": 2.7548644030246145,
+      "rmse": 4.194519588187349,
+      "r2": 0.7949174274648246,
+      "within_1_day": 0.37158469945355194,
+      "mean_signed_error": -1.320430941920463,
+      "overestimate_rate": 0.4335154826958106,
+      "overestimate_by_more_than_1_day": 0.24408014571949,
+      "category": "Dairy & Eggs",
+      "perishable": true
+    },
+    {
+      "n": 592,
+      "mae": 64.55685326698664,
+      "rmse": 95.35030917133734,
+      "r2": -5.387792019379741,
+      "within_1_day": 0.02027027027027027,
+      "mean_signed_error": -46.811661383590184,
+      "overestimate_rate": 0.3716216216216216,
+      "overestimate_by_more_than_1_day": 0.3614864864864865,
+      "category": "Dry goods",
+      "perishable": false
+    },
+    {
+      "n": 185,
+      "mae": 0.5069551203701947,
+      "rmse": 0.6364369792712221,
+      "r2": 0.5860089088489748,
+      "within_1_day": 0.9135135135135135,
+      "mean_signed_error": 0.0520719457317043,
+      "overestimate_rate": 0.5459459459459459,
+      "overestimate_by_more_than_1_day": 0.032432432432432434,
+      "category": "Herbs",
+      "perishable": true
+    },
+    {
+      "n": 462,
+      "mae": 0.5927337629970534,
+      "rmse": 0.7545394847699212,
+      "r2": 0.4790919385957053,
+      "within_1_day": 0.803030303030303,
+      "mean_signed_error": -0.04843887209376215,
+      "overestimate_rate": 0.47619047619047616,
+      "overestimate_by_more_than_1_day": 0.08008658008658008,
+      "category": "Meat",
+      "perishable": true
+    },
+    {
+      "n": 545,
+      "mae": 75.83022197058442,
+      "rmse": 110.16983037553106,
+      "r2": -0.7850479791895522,
+      "within_1_day": 0.023853211009174313,
+      "mean_signed_error": -67.64039129554679,
+      "overestimate_rate": 0.22018348623853212,
+      "overestimate_by_more_than_1_day": 0.20733944954128442,
+      "category": "Oils & Condiments",
+      "perishable": false
+    },
+    {
+      "n": 188,
+      "mae": 0.5000478688706743,
+      "rmse": 0.6134222566454486,
+      "r2": 0.37768551051790156,
+      "within_1_day": 0.8829787234042553,
+      "mean_signed_error": 0.07685853065328395,
+      "overestimate_rate": 0.5638297872340425,
+      "overestimate_by_more_than_1_day": 0.0797872340425532,
+      "category": "Seafood",
+      "perishable": true
+    },
+    {
+      "n": 179,
+      "mae": 68.77926083516809,
+      "rmse": 100.4887644423211,
+      "r2": -11.849266790835797,
+      "within_1_day": 0.0335195530726257,
+      "mean_signed_error": -55.26785408051986,
+      "overestimate_rate": 0.3240223463687151,
+      "overestimate_by_more_than_1_day": 0.30726256983240224,
+      "category": "Spices",
+      "perishable": false
+    },
+    {
+      "n": 1057,
+      "mae": 1.8591734872410177,
+      "rmse": 3.2513933092093614,
+      "r2": 0.8701487942403938,
+      "within_1_day": 0.49952696310312206,
+      "mean_signed_error": -0.8685594411424116,
+      "overestimate_rate": 0.42857142857142855,
+      "overestimate_by_more_than_1_day": 0.17123935666982024,
+      "category": "Vegetables",
+      "perishable": true
+    }
+  ],
+  "baseline_mae_by_category": [
+    {
+      "n": 78,
+      "mae": 0.3242835595776772,
+      "rmse": 0.3917418618601523,
+      "r2": -0.11681925795930548,
+      "within_1_day": 0.9871794871794872,
+      "mean_signed_error": 0.12669683257918543,
+      "overestimate_rate": 0.8846153846153846,
+      "overestimate_by_more_than_1_day": 0.0,
+      "category": "Bakery",
+      "perishable": true
+    },
+    {
+      "n": 549,
+      "mae": 3.17964742223038,
+      "rmse": 4.399680277436459,
+      "r2": 0.7743649632071877,
+      "within_1_day": 0.2659380692167577,
+      "mean_signed_error": 0.0976989374238308,
+      "overestimate_rate": 0.5355191256830601,
+      "overestimate_by_more_than_1_day": 0.40255009107468126,
+      "category": "Dairy & Eggs",
+      "perishable": true
+    },
+    {
+      "n": 592,
+      "mae": 24.66625621552428,
+      "rmse": 31.174837346172826,
+      "r2": 0.3171662968279232,
+      "within_1_day": 0.030405405405405407,
+      "mean_signed_error": -1.6847684895532635,
+      "overestimate_rate": 0.4831081081081081,
+      "overestimate_by_more_than_1_day": 0.47297297297297297,
+      "category": "Dry goods",
+      "perishable": false
+    },
+    {
+      "n": 185,
+      "mae": 0.8185870969376124,
+      "rmse": 0.9929408962778543,
+      "r2": -0.007690073891300164,
+      "within_1_day": 0.7189189189189189,
+      "mean_signed_error": 0.04590288507814269,
+      "overestimate_rate": 0.4756756756756757,
+      "overestimate_by_more_than_1_day": 0.10270270270270271,
+      "category": "Herbs",
+      "perishable": true
+    },
+    {
+      "n": 462,
+      "mae": 0.8193465593270155,
+      "rmse": 0.9860912493784473,
+      "r2": 0.11032508425234433,
+      "within_1_day": 0.7121212121212122,
+      "mean_signed_error": -0.1238907737689597,
+      "overestimate_rate": 0.43506493506493504,
+      "overestimate_by_more_than_1_day": 0.11471861471861472,
+      "category": "Meat",
+      "perishable": true
+    },
+    {
+      "n": 545,
+      "mae": 23.575004633475707,
+      "rmse": 31.325007669705634,
+      "r2": 0.8556865184254041,
+      "within_1_day": 0.04220183486238532,
+      "mean_signed_error": 0.13218426038632106,
+      "overestimate_rate": 0.5064220183486239,
+      "overestimate_by_more_than_1_day": 0.48440366972477067,
+      "category": "Oils & Condiments",
+      "perishable": false
+    },
+    {
+      "n": 188,
+      "mae": 0.6586767337676768,
+      "rmse": 0.7727545907977562,
+      "r2": 0.012416007759143977,
+      "within_1_day": 0.8138297872340425,
+      "mean_signed_error": 0.011892786543927641,
+      "overestimate_rate": 0.44680851063829785,
+      "overestimate_by_more_than_1_day": 0.05319148936170213,
+      "category": "Seafood",
+      "perishable": true
+    },
+    {
+      "n": 179,
+      "mae": 22.707031819285888,
+      "rmse": 28.11020648125806,
+      "r2": -0.005475297000850032,
+      "within_1_day": 0.0335195530726257,
+      "mean_signed_error": 2.2325552586834974,
+      "overestimate_rate": 0.48044692737430167,
+      "overestimate_by_more_than_1_day": 0.4748603351955307,
+      "category": "Spices",
+      "perishable": false
+    },
+    {
+      "n": 1057,
+      "mae": 2.3672423564139287,
+      "rmse": 3.5572615852848277,
+      "r2": 0.8445686653387149,
+      "within_1_day": 0.33207190160832545,
+      "mean_signed_error": 0.0619009805337264,
+      "overestimate_rate": 0.5193945127719962,
+      "overestimate_by_more_than_1_day": 0.34531693472090824,
+      "category": "Vegetables",
+      "perishable": true
+    }
+  ],
+  "feature_importance_gain": {
+    "PRODUCT_ID": 419.737400829792,
+    "CATEGORY": 280.73240661621094,
+    "PACKAGING_TYPE": 29.38011384010315,
+    "SUPPLIER_REPORTED_AGE_DAYS": 28.389577865600586,
+    "INTAKE_TEMPERATURE_C": 15.691825866699219,
+    "FRESHNESS_SCORE_1_TO_5": 11.535011291503906
+  },
+  "duration_seconds": 4.1,
+  "device": "cpu"
+}

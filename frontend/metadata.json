@@ -1,0 +1,6 @@
+{
+  "name": "StockWise AI - Restaurant Demand Forecasting & Inventory",
+  "description": "AI-powered restaurant inventory management, LSTM demand forecasting, food waste reduction, and financial tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

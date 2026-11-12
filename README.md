@@ -1,16 +1,78 @@
-# React + Vite
+# StockWise
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Restaurant stock, recipes, sales, and three existing AI tools in one application.
 
-Currently, two official plugins are available:
+The FastAPI backend remains the source of truth. The React app calls that API. The LSTM and XGBoost models are the trained files from the AI project. They are not retrained here.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## What you need
 
-## React Compiler
+- Python 3.10, used only for the API.
+- Node.js 18 or newer.
+- The existing PyTorch environment for demand forecasts:
+  `C:\Users\Gigabyte\anaconda3\envs\pytorch-ids\python.exe`
+- The existing base Anaconda environment for quality-life estimates:
+  `C:\Users\Gigabyte\anaconda3\python.exe`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Those two model environments are not modified. The API does not install PyTorch or XGBoost.
 
-## Expanding the ESLint configuration
+## Start with one double-click
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Double-click `start-stockwise.bat` in this folder. It starts the API and the interface, then opens http://localhost:3000. Leave the two windows it opens on screen while you use the app. Close them when you want to stop.
+
+The commands below are the same startup, done by hand.
+
+## Start the API
+
+From `StockWise-Integrated/backend`:
+
+```text
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+On this machine the teammate's original virtual environment points at another computer, so a new `.venv` was created from `requirements.txt`. Do not point `DATABASE_URL` at the teammate's MySQL database unless that is intentional. The example file uses a local SQLite file, `stockwise_integrated.db`, created in the directory where you start the API.
+
+Open http://127.0.0.1:8000/docs for the generated API reference.
+
+## Start the interface
+
+From `StockWise-Integrated/frontend`:
+
+```text
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The interface expects the API at http://localhost:8000. Change that address from Settings if needed.
+
+## Tests
+
+From `StockWise-Integrated`:
+
+```text
+backend\.venv\Scripts\python.exe -m pytest
+```
+
+The tests use `test_stockwise.db` in this folder. They do not use the operational SQLite file and they do not open MySQL.
+
+The purchasing rules can also be checked on their own:
+
+```text
+backend\.venv\Scripts\python.exe ai\tests\test_purchasing_optimizer.py
+```
+
+## Layout
+
+```text
+StockWise-Integrated/
+├── backend/     FastAPI application
+├── frontend/    React interface
+├── ai/          Trained models, inference code, and the purchasing rules
+├── docs/        Integration notes
+└── README.md
+```
+
+`Backend-Original`, `Frontend-Original`, and `AI-Original` are untouched source copies.

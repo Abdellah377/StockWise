@@ -1,0 +1,9 @@
+{
+  "notes": [
+    "Mappings are explicit links between a backend ingredient and a trained-model product id.",
+    "An entry is required only when the ingredient name and the model product name differ.",
+    "Units must still match. The only accepted alias is backend unit 'unit' with model unit 'pieces', because those are the same count and the backend does not allow the word pieces.",
+    "Do not map by list position."
+  ],
+  "mappings": []
+}

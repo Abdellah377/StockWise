@@ -1,0 +1,15 @@
+# StockWise AI — Phase 2 LSTM environment
+# Versions already present in the conda env pytorch-ids.
+# Do not reinstall PyTorch from this file. The CUDA build is 2.5.1+cu121.
+
+numpy==1.26.4
+pandas==2.2.3
+matplotlib==3.8.2
+torch==2.5.1+cu121
+
+# Shelf-life model. XGBoost is not installed in pytorch-ids.
+# These versions are already present in the base Anaconda interpreter:
+# C:\Users\Gigabyte\anaconda3\python.exe
+# Do not install them into pytorch-ids from this file.
+xgboost==3.0.2
+scikit-learn==1.6.1

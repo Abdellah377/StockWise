@@ -1,0 +1,106 @@
+{
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "duration_seconds": 46.6,
+  "best_epoch": 41,
+  "best_val_huber": 0.22531468539541652,
+  "selected_model": "lstm_B",
+  "use_calendar": false,
+  "closure_approach": "B",
+  "closed_weekdays": [
+    1
+  ],
+  "window_counts": {
+    "train": 28536,
+    "val": 14760,
+    "test": 14719
+  },
+  "validation_lstm": {
+    "lstm_A": {
+      "median_r2": 0.540605358847071,
+      "mean_r2": 0.5146860030234448,
+      "mean_wape": 0.32173769893194615,
+      "median_wape": 0.2921237872486414,
+      "median_weekly_total_mae_kg": 2.8344379387212912,
+      "ingredients_r2_at_least_0_70": 3,
+      "n_ingredients": 41
+    },
+    "lstm_B": {
+      "median_r2": 0.5422732610775522,
+      "mean_r2": 0.5165566018859447,
+      "mean_wape": 0.3182808493515858,
+      "median_wape": 0.28906353906161325,
+      "median_weekly_total_mae_kg": 2.8521571010363633,
+      "ingredients_r2_at_least_0_70": 3,
+      "n_ingredients": 41
+    }
+  },
+  "validation_baselines": {
+    "previous_week": {
+      "median_r2": 0.0831380304516609,
+      "mean_r2": 0.03197254053728049,
+      "mean_wape": 0.45106979996669827,
+      "median_wape": 0.40884317405922044,
+      "median_weekly_total_mae_kg": 3.438965324229664,
+      "ingredients_r2_at_least_0_70": 0,
+      "n_ingredients": 41
+    },
+    "last_four_same_weekdays": {
+      "median_r2": 0.38601756501781403,
+      "mean_r2": 0.4048984678300011,
+      "mean_wape": 0.3626891495062084,
+      "median_wape": 0.3368505107680058,
+      "median_weekly_total_mae_kg": 3.305976393736071,
+      "ingredients_r2_at_least_0_70": 0,
+      "n_ingredients": 41
+    },
+    "weekday_mean_2022_2023": {
+      "median_r2": 0.4850992200398946,
+      "mean_r2": 0.47961989223422874,
+      "mean_wape": 0.3402123334484048,
+      "median_wape": 0.3095868731199374,
+      "median_weekly_total_mae_kg": 3.493134133444112,
+      "ingredients_r2_at_least_0_70": 0,
+      "n_ingredients": 41
+    }
+  },
+  "test_lstm": {
+    "median_r2": 0.5000600210083467,
+    "mean_r2": 0.49830439890489675,
+    "mean_wape": 0.32840796987210585,
+    "median_wape": 0.30107686613996504,
+    "median_weekly_total_mae_kg": 3.1013145248653666,
+    "ingredients_r2_at_least_0_70": 1,
+    "n_ingredients": 41
+  },
+  "test_baselines": {
+    "Previous week": {
+      "median_r2": -0.0029918682742111624,
+      "mean_r2": -0.004034898406294606,
+      "mean_wape": 0.4633462017573134,
+      "median_wape": 0.41898278827727164,
+      "median_weekly_total_mae_kg": 3.9058466930056515,
+      "ingredients_r2_at_least_0_70": 0,
+      "n_ingredients": 41
+    },
+    "Last 4 weekdays": {
+      "median_r2": 0.39836470603177476,
+      "mean_r2": 0.3878405287577336,
+      "mean_wape": 0.370896885740125,
+      "median_wape": 0.34180325318564647,
+      "median_weekly_total_mae_kg": 3.128634739387002,
+      "ingredients_r2_at_least_0_70": 1,
+      "n_ingredients": 41
+    },
+    "Weekday mean": {
+      "median_r2": 0.4340184966871653,
+      "mean_r2": 0.42670620164609474,
+      "mean_wape": 0.36919094093253224,
+      "median_wape": 0.3462896405717966,
+      "median_weekly_total_mae_kg": 3.8973438093203914,
+      "ingredients_r2_at_least_0_70": 0,
+      "n_ingredients": 41
+    }
+  },
+  "evaluation": "Metrics are computed on every valid forecast origin and all 7 horizons. Overlapping windows reuse calendar days. Units are not pooled."
+}
