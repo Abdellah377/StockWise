@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     lstm_python: str = r"C:\Users\Gigabyte\anaconda3\envs\pytorch-ids\python.exe"
     xgb_python: str = r"C:\Users\Gigabyte\anaconda3\python.exe"
+    # The assistant calls a tool-capable chat API. Leave these empty until a provider is chosen.
+    assistant_provider: str = ""
+    assistant_model: str = ""
+    assistant_api_key: str = ""
+    assistant_base_url: str = ""
 
 
 settings = Settings()

@@ -13,6 +13,7 @@ import ForecastPage from "./pages/ForecastPage.jsx";
 import QualityPage from "./pages/QualityPage.jsx";
 import PurchasingPage from "./pages/PurchasingPage.jsx";
 import TrainingReportPage from "./pages/TrainingReportPage.jsx";
+import AssistantPage from "./pages/AssistantPage.jsx";
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="quality" element={<QualityPage />} />
             <Route path="purchasing" element={<PurchasingPage />} />
             <Route path="training-report" element={<TrainingReportPage />} />
+            <Route path="assistant" element={<AssistantPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Routes>

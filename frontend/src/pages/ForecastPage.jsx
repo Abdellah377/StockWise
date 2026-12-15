@@ -180,10 +180,13 @@ export default function ForecastPage() {
         <Card emoji="📈" title="Seven-day estimate" tone="purple">
           {result.demo_data && <Banner tone="demo" title="Demonstration result">This forecast was produced from the training dataset, not from operational records.</Banner>}
           <Banner tone="info">{result.note}</Banner>
-          <div className="mt-3 font-mono text-2xl font-bold text-violet-800">
-            {qty(result.forecast.weekly_total)} {result.forecast.unit}
+          <div className="mt-4 rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-600 to-emerald-600 px-5 py-4 text-white shadow-lg shadow-violet-600/20">
+            <div className="text-xs font-semibold uppercase tracking-wide text-violet-100">Weekly total</div>
+            <div className="mt-1 font-mono text-3xl font-bold tracking-tight">
+              {qty(result.forecast.weekly_total)} <span className="text-lg font-semibold">{result.forecast.unit}</span>
+            </div>
+            <p className="mt-1 text-xs text-violet-100">{result.forecast.model_version} · history: {result.history_source}</p>
           </div>
-          <p className="mb-3 text-xs text-slate-500">Weekly total · {result.forecast.model_version} · history: {result.history_source}</p>
           <div className="mb-4">
             <Bars
               tone="purple"

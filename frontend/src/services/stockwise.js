@@ -91,6 +91,10 @@ export const predictionsApi = {
   trainingReport: () => api.get("/api/predictions/training-report"),
 };
 
+export const assistantApi = {
+  chat: (body) => api.post("/api/assistant/chat", body, modelTimeout),
+};
+
 export const purchasingApi = {
   recommend: (body) => api.post("/api/optimisations/recommend", body, modelTimeout),
   generate: (body) => api.post("/api/optimisations/generate", body, modelTimeout),

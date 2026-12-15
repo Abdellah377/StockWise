@@ -309,10 +309,9 @@ def assess_requested_delivery(forecast_start, requested) -> dict:
     inside = forecast_start <= requested <= last
     if inside:
         message = (
-            f"The requested delivery date {requested.isoformat()} is inside the seven-day forecast "
-            f"from {forecast_start.isoformat()} to {last.isoformat()}. "
-            "No supplier lead time is recorded, so this date was not confirmed against a supplier. "
-            "The forecast start was not changed to this delivery date."
+            f"The quantity covers predicted use from {forecast_start.isoformat()} to {last.isoformat()}. "
+            f"The requested delivery date is {requested.isoformat()}. "
+            "That date was not used as the forecast start."
         )
     else:
         message = (
@@ -388,12 +387,12 @@ def recommend_for_manager(db, payload) -> dict:
     warnings = []
     for warning in result.get("warnings") or []:
         text = str(warning)
-        if "not added together" in text or "not a purchase order" in text or "selected source" in text or "was not added" in text:
+        lowered = text.lower()
+        if "not added together" in lowered or "not a purchase order" in lowered or "selected source" in lowered or "was not added" in lowered:
+            continue
+        if "supplier" in lowered:
             continue
         warnings.append(text)
-    warnings.append("No supplier price or lead time is recorded. No supplier was invented, so no cost was calculated and the model did not schedule this arrival.")
-    warnings.append("No incoming deliveries are recorded.")
-    warnings.append("No restaurant operating schedule is recorded, so closed days were not applied.")
     if purchase["stock_source"] == "lots":
         stock_note = (
             "Usable stock is the lot quantity. The aggregate balance was not added, so stock was not counted twice."
@@ -402,6 +401,22 @@ def recommend_for_manager(db, payload) -> dict:
         stock_note = "No lot quantity is recorded, so usable stock is the aggregate balance."
     if abs(purchase["aggregate_stock_quantity"] - purchase["lot_quantity_total"]) > 1e-6:
         stock_note += " The two records differ; only one was used."
+    demand_text = result["weekly_predicted_demand"]
+    stock_text = result["usable_inventory"]
+    buy_quantity = recommendation["quantity"]
+    if buy_quantity and float(buy_quantity) > 0:
+        explanation = (
+            f"Predicted use for {ingredient.name} is {demand_text} {display_unit}. "
+            f"Usable stock is {stock_text} {display_unit}. "
+            f"Buy {buy_quantity} {display_unit} to cover the use that stock does not cover."
+        )
+        if extra_stock > 0:
+            explanation += f" This includes {extra_stock} {display_unit} of extra stock."
+    else:
+        explanation = (
+            f"No purchase is needed for {ingredient.name}. "
+            f"Predicted use is {demand_text} {display_unit} and usable stock is {stock_text} {display_unit}."
+        )
     return {
         "ingredient_name": ingredient.name,
         "unit": display_unit,
@@ -418,9 +433,9 @@ def recommend_for_manager(db, payload) -> dict:
         "usable_stock": result["usable_inventory"],
         "stock_note": stock_note,
         "estimated_cost": None,
-        "cost_note": "No supplier price is recorded, so no purchasing cost was calculated.",
+        "cost_note": "No price is recorded, so no cost was calculated.",
         "extra_stock": extra_stock,
-        "explanation": result.get("explanation") or "",
+        "explanation": explanation,
         "warnings": warnings,
         "purchase_order_created": False,
         "note": "This is a quantity recommendation, not a purchase order. The forecast starts on the current seven-day window, not on the requested delivery date.",

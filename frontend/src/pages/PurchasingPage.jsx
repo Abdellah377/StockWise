@@ -123,7 +123,7 @@ export default function PurchasingPage() {
           <Banner tone="warning" title="Not an order">{result.note}</Banner>
           <div className="mt-4 grid gap-4 md:grid-cols-3">
             <Stat emoji="🥕" tone="green" label="Ingredient" value={result.ingredient_name} unit={result.unit} />
-            <Stat emoji="🛒" tone="purple" label="Recommended quantity" value={qty(result.recommended_quantity)} unit={result.unit} />
+            <Stat featured emoji="🛒" label="Recommended quantity" value={qty(result.recommended_quantity)} unit={result.unit} />
             <Stat emoji="📅" tone="orange" label="Requested delivery" value={result.requested_delivery_date} />
           </div>
           <div className="mt-3"><Banner tone="info">{result.delivery_note}</Banner></div>

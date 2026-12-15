@@ -2,6 +2,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.analytics_routes import router as analytics_router
+from app.api.routes.assistant_routes import router as assistant_router
 from app.api.routes.consommation_routes import router as consommation_router
 from app.api.routes.ingredient_routes import router as ingredient_router
 from app.api.routes.lot_routes import router as lot_router
@@ -37,6 +38,7 @@ app.include_router(lot_router, prefix="/api/lots", tags=["lots"])
 app.include_router(prediction_router, prefix="/api/predictions", tags=["predictions"])
 app.include_router(optimisation_router, prefix="/api/optimisations", tags=["optimisations"])
 app.include_router(analytics_router, prefix="/api/analytics", tags=["analytics"])
+app.include_router(assistant_router, prefix="/api/assistant", tags=["assistant"])
 
 @app.get("/health")
 def health_check():

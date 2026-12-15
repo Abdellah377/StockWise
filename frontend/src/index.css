@@ -2,17 +2,76 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --color-primary: #059669;
+    --color-on-primary: #ffffff;
+    --color-accent: #ea580c;
+    --color-background: #f4f7fb;
+    --color-foreground: #0f172a;
+    --color-card: #ffffff;
+    --color-muted: #e8eef6;
+    --color-muted-foreground: #475569;
+    --color-border: #e2e8f0;
+    --color-destructive: #dc2626;
+    --color-ring: #059669;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 40px -24px rgba(15, 23, 42, 0.45);
+    --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #1E293B;
+    color: var(--color-foreground);
+    background-color: var(--color-background);
+    background-image:
+      radial-gradient(1100px 480px at 0% -10%, rgba(16, 185, 129, 0.18), transparent 58%),
+      radial-gradient(900px 420px at 100% 0%, rgba(234, 88, 12, 0.12), transparent 52%),
+      radial-gradient(800px 460px at 80% 110%, rgba(37, 99, 235, 0.1), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
 }
 
 .font-mono {
   font-family: var(--font-mono);
+}
+
+.sw-rise {
+  animation: sw-rise 420ms var(--ease-standard) both;
+}
+
+.sw-bar {
+  transform-origin: left center;
+  animation: sw-bar 480ms var(--ease-standard) both;
+}
+
+@keyframes sw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sw-bar {
+  from {
+    transform: scaleX(0.35);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-rise,
+  .sw-bar {
+    animation: none;
+  }
 }

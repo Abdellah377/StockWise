@@ -28,20 +28,20 @@ export default function TrainingReportPage() {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Card emoji="📈" title={`Demand model ${lstm.model_version || ""}`} tone="purple">
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between gap-4"><dt>Selected model</dt><dd className="font-semibold text-slate-900">{lstm.selected_model || "—"}</dd></div>
-            <div className="flex justify-between gap-4"><dt>Test median R²</dt><dd className="font-mono">{percent(lstm.test_median_r2)}</dd></div>
-            <div className="flex justify-between gap-4"><dt>Test median WAPE</dt><dd className="font-mono">{percent(lstm.test_median_wape)}</dd></div>
-            <div className="flex justify-between gap-4"><dt>Ingredients</dt><dd className="font-mono">{lstm.ingredients ?? "—"}</dd></div>
+          <dl className="divide-y divide-slate-100 text-sm">
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Selected model</dt><dd className="font-semibold text-slate-950">{lstm.selected_model || "—"}</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Test median R²</dt><dd className="font-mono">{percent(lstm.test_median_r2)}</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Test median WAPE</dt><dd className="font-mono">{percent(lstm.test_median_wape)}</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Ingredients</dt><dd className="font-mono">{lstm.ingredients ?? "—"}</dd></div>
           </dl>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">{lstm.evaluation_note}</p>
         </Card>
         <Card emoji="🧠" title={`Quality model ${shelf.model_version || ""}`} tone="blue">
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between"><dt>Perishable test MAE</dt><dd>{qty(shelf.perishable_test_mae_days)} days</dd></div>
-            <div className="flex justify-between"><dt>Perishable test R²</dt><dd>{percent(shelf.perishable_test_r2)}</dd></div>
-            <div className="flex justify-between"><dt>Long-life test MAE</dt><dd>{qty(shelf.long_life_test_mae_days)} days</dd></div>
-            <div className="flex justify-between"><dt>Long-life test R²</dt><dd>{percent(shelf.long_life_test_r2)}</dd></div>
+          <dl className="divide-y divide-slate-100 text-sm">
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Perishable test MAE</dt><dd className="font-mono">{qty(shelf.perishable_test_mae_days)} days</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Perishable test R²</dt><dd className="font-mono">{percent(shelf.perishable_test_r2)}</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Long-life test MAE</dt><dd className="font-mono">{qty(shelf.long_life_test_mae_days)} days</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-slate-600">Long-life test R²</dt><dd className="font-mono">{percent(shelf.long_life_test_r2)}</dd></div>
           </dl>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">{shelf.note}</p>
         </Card>

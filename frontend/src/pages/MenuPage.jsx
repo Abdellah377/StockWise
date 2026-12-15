@@ -189,7 +189,7 @@ export default function MenuPage() {
           return (
             <Card key={dish.id} emoji={dishEmoji(dish.name)} title={dish.name} tone="green">
               <div className="mb-3 flex items-center justify-between gap-3">
-                <div className="font-mono text-2xl font-bold text-emerald-700">{qty(dish.price)} <span className="text-sm font-semibold">MAD</span></div>
+                <div className="font-mono text-2xl font-bold text-emerald-700">{qty(dish.price)} <span className="text-sm font-semibold text-slate-600">MAD</span></div>
                 <Badge tone={dish.is_available ? "ok" : "neutral"}>{dish.is_available ? "Available" : "Hidden"}</Badge>
               </div>
               <div className="mb-3 text-sm text-slate-600">

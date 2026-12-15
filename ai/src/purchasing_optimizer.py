@@ -85,45 +85,46 @@ def recommend_purchase(demand_forecast, inventory, incoming_deliveries, supplier
     supplier = None
     arrival = None
     late_for_first_shortage = False
-    if need_date is not None:
+    if need_date is not None and suppliers:
         supplier, arrival, late_for_first_shortage = _select_supplier(
             suppliers, product_id, unit, start, dates, need_date
         )
 
-    if supplier is None or arrival is None:
-        raw_quantity = 0.0
-    else:
+    if supplier is not None and arrival is not None:
         raw_quantity = _quantity_from_projection(projection, arrival, safety_stock)
+    elif need_date is not None:
+        # The buy quantity is the uncovered forecast. A missing supplier does not make that quantity zero.
+        raw_quantity = _quantity_from_projection(projection, dates[0], safety_stock)
+    else:
+        raw_quantity = 0.0
 
     quantity = _order_quantity(raw_quantity, unit)
-    purchase_needed = quantity > EPS and supplier is not None
+    purchase_needed = quantity > EPS
     if not purchase_needed:
         quantity = 0.0
         raw_quantity = 0.0
 
+    priced = purchase_needed and supplier is not None and arrival is not None
     unit_price = 0.0
-    if purchase_needed:
+    total_cost = 0.0
+    if priced:
         unit_price = float(supplier.get("unit_price", supplier.get("price_per_unit")))
-    total_cost = _round_money(quantity * unit_price) if purchase_needed else 0.0
+        total_cost = _round_money(quantity * unit_price)
     warnings = []
     warnings.extend(expired_now)
     warnings.extend(_expiry_warnings(projection, unit))
     warnings.extend(quality_warnings)
     warnings.extend(ignored_deliveries)
-    if purchase_needed and late_for_first_shortage:
+    if priced and late_for_first_shortage:
         early_days = [
             row["date"]
             for row in projection
             if row["shortage"] > EPS and _parse_date(row["date"]) < arrival
         ]
         warnings.append(
-            "No supplier can deliver before "
+            "The selected supplier arrives after "
             f"{early_days[0]}. Demand on {', '.join(early_days)} remains short. "
-            f"The recommended delivery on {arrival.isoformat()} covers only the later days."
-        )
-    if need_date is not None and supplier is None:
-        warnings.append(
-            "No supplier can deliver during this seven-day horizon, so no purchase was recommended."
+            f"The delivery on {arrival.isoformat()} covers only the later days."
         )
 
     explanation = _explain(
@@ -135,11 +136,11 @@ def recommend_purchase(demand_forecast, inventory, incoming_deliveries, supplier
         safety_stock=safety_stock,
         quantity=quantity,
         purchase_needed=purchase_needed,
-        supplier=supplier,
-        arrival=arrival,
+        supplier=supplier if priced else None,
+        arrival=arrival if priced else None,
         first_shortage=first_shortage,
-        late=late_for_first_shortage,
-        no_supplier=need_date is not None and supplier is None,
+        late=late_for_first_shortage and priced,
+        no_supplier=purchase_needed and not priced,
         raw_quantity=raw_quantity,
     )
 
@@ -156,10 +157,10 @@ def recommend_purchase(demand_forecast, inventory, incoming_deliveries, supplier
             "purchase_needed": purchase_needed,
             "quantity": _round_qty(quantity, unit),
             "unit": unit,
-            "supplier": None if not purchase_needed else supplier.get("supplier_name") or supplier.get("supplier_id"),
-            "estimated_unit_price": None if not purchase_needed else unit_price,
-            "estimated_total_cost": total_cost,
-            "expected_delivery_date": None if not purchase_needed else arrival.isoformat(),
+            "supplier": None if not priced else supplier.get("supplier_name") or supplier.get("supplier_id"),
+            "estimated_unit_price": None if not priced else unit_price,
+            "estimated_total_cost": None if purchase_needed and not priced else total_cost,
+            "expected_delivery_date": None if not priced else arrival.isoformat(),
         },
         "warnings": warnings,
         "explanation": explanation,
@@ -440,9 +441,21 @@ def _explain(
     incoming_text = _format_qty(eligible_incoming, unit)
     safety_text = _format_qty(safety_stock, unit)
     if no_supplier:
+        quantity_text = _format_qty(quantity, unit)
+        incoming = (
+            f" Incoming stock of {incoming_text} {unit} was already counted."
+            if eligible_incoming > EPS
+            else ""
+        )
+        extra = (
+            f" The amount also leaves {safety_text} {unit} in stock at the end of the week."
+            if safety_stock > EPS
+            else ""
+        )
         return (
-            f"Predicted demand for {ingredient} is {demand_text} {unit}, but no supplier can "
-            "deliver during this seven-day horizon. No purchase was recommended."
+            f"Predicted use for {ingredient} is {demand_text} {unit}. "
+            f"Usable stock is {inventory_text} {unit}.{incoming} "
+            f"Buy {quantity_text} {unit} to cover the use that stock does not cover.{extra}"
         )
     if not purchase_needed:
         return (

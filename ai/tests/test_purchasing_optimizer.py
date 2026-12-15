@@ -90,6 +90,24 @@ class PurchasingOptimizerTests(unittest.TestCase):
         self.assertEqual(result["recommendation"]["expected_delivery_date"], "2026-11-12")
         self.assertNotIn("package", result["explanation"].lower())
 
+    def test_missing_supplier_still_returns_the_buy_quantity(self):
+        result = recommend_purchase(
+            forecast("ING001", "kg", [3, 3, 3, 3, 3, 3, 2], name="Eggs"),
+            {"product_id": "ING001", "unit": "kg", "quantity": 8},
+            [],
+            [],
+            config(safety=1),
+        )
+        self.assertTrue(result["recommendation"]["purchase_needed"])
+        self.assertEqual(result["weekly_predicted_demand"], 20)
+        self.assertEqual(result["usable_inventory"], 8)
+        self.assertEqual(result["required_quantity"], 13)
+        self.assertIsNone(result["recommendation"]["supplier"])
+        self.assertIsNone(result["recommendation"]["estimated_total_cost"])
+        combined = " ".join(result["warnings"]) + " " + result["explanation"]
+        self.assertNotIn("no supplier can deliver", combined.lower())
+        self.assertIn("Buy 13 kg", result["explanation"])
+
     def test_incoming_delivery_is_counted_when_it_arrives_in_time(self):
         without_delivery = recommend_purchase(
             forecast("ING001", "kg", [3, 3, 3, 3, 3, 3, 2]),
