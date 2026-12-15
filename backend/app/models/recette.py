@@ -1,7 +1,8 @@
 from __future__ import annotations
-from sqlalchemy import Column, Float, ForeignKey, Integer, String
+from sqlalchemy import Column, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 from app.database import Base
+from app.models.type_helpers import database_float
 
 class Recipe(Base):
     __tablename__ = "recettes"
@@ -19,7 +20,7 @@ class RecipeDetail(Base):
     id = Column(Integer, primary_key=True, index=True)
     recipe_id = Column(Integer, ForeignKey("recettes.id"), nullable=False)
     ingredient_id = Column(Integer, ForeignKey("ingredients.id"), nullable=False)
-    quantity_required = Column(Float, nullable=False)
+    quantity_required = Column(database_float(), nullable=False)
     unit_of_measure = Column(String(20), nullable=False)
 
     recipe = relationship("Recipe", back_populates="details")

@@ -1,7 +1,8 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
-import { Menu, Search, Server } from "lucide-react";
+import { LogOut, Menu, Search, Server } from "lucide-react";
 import { useApp } from "../../context/AppContext.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 const titles = {
   "/dashboard": "Dashboard",
@@ -21,6 +22,7 @@ const titles = {
 export default function Header({ onMenu }) {
   const { pathname } = useLocation();
   const { searchQuery, setSearchQuery, backendHealth, setIsSettingsOpen } = useApp();
+  const { required: authenticationRequired, logout } = useAuth();
   const title = titles[pathname] || "StockWise";
 
   return (
@@ -69,6 +71,17 @@ export default function Header({ onMenu }) {
           <Server className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline">{backendHealth.online ? "API online" : "API offline"}</span>
         </button>
+        {authenticationRequired && (
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setIsSettingsOpen(true)}

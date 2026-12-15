@@ -1,7 +1,13 @@
 __pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 .venv/
 .pytest_cache/
 *.db
 *sqlite*
+!scripts/migrate_sqlite_to_mysql.py
+!tests/test_sqlite_to_mysql_migration.py

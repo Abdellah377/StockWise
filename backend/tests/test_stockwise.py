@@ -1,21 +1,37 @@
 ﻿import os
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 os.environ["APP_ENV"] = "testing"
-os.environ["DATABASE_URL"] = "sqlite:///./test_stockwise.db"
+SQLALCHEMY_DATABASE_URL = os.environ["DATABASE_URL"]
+_test_database_path = SQLALCHEMY_DATABASE_URL.removeprefix("sqlite:///")
 
-from app.database import Base, get_db
+from app.database import Base, engine as application_engine, get_db
 from app.main import app
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./test_stockwise.db"
-engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=NullPool,
+)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base.metadata.create_all(bind=engine)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _remove_disposable_test_database():
+    yield
+    engine.dispose()
+    application_engine.dispose()
+    from pathlib import Path
+
+    Path(_test_database_path).unlink(missing_ok=True)
 
 
 def override_get_db():

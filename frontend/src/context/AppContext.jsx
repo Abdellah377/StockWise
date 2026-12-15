@@ -48,6 +48,7 @@ export function AppProvider({ children }) {
         testBackendConnection,
         isSettingsOpen,
         setIsSettingsOpen,
+        canChangeBackendUrl: api.canChangeBaseUrl(),
       }}
     >
       {children}

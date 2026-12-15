@@ -3,7 +3,11 @@
  * Failed requests stay failed. They are never replaced with demonstration data.
  */
 
-const DEFAULT_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+const configuredBaseUrl = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/$/, "");
+if (import.meta.env.PROD && !configuredBaseUrl) {
+  throw new Error("VITE_API_BASE_URL is required for production builds.");
+}
+const DEFAULT_BASE_URL = configuredBaseUrl || "http://localhost:8000";
 const STORAGE_KEY_BASE_URL = "stockwise_api_url";
 
 function formatDetail(detail) {
@@ -30,8 +34,13 @@ function formatDetail(detail) {
 
 class ApiClient {
   constructor() {
-    this.baseUrl = localStorage.getItem(STORAGE_KEY_BASE_URL) || DEFAULT_BASE_URL;
+    const savedDevelopmentUrl = typeof localStorage === "undefined" ? null : localStorage.getItem(STORAGE_KEY_BASE_URL);
+    this.baseUrl = import.meta.env.PROD
+      ? DEFAULT_BASE_URL
+      : savedDevelopmentUrl || DEFAULT_BASE_URL;
+    this.accessToken = null;
     this.listeners = new Set();
+    this.unauthorizedListeners = new Set();
   }
 
   getBaseUrl() {
@@ -39,9 +48,34 @@ class ApiClient {
   }
 
   setBaseUrl(url) {
+    if (import.meta.env.PROD) {
+      throw new Error("The API URL is fixed by the production build configuration.");
+    }
     this.baseUrl = url.replace(/\/$/, "");
-    localStorage.setItem(STORAGE_KEY_BASE_URL, this.baseUrl);
+    if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY_BASE_URL, this.baseUrl);
     this.notifyListeners();
+  }
+
+  canChangeBaseUrl() {
+    return !import.meta.env.PROD;
+  }
+
+  setAccessToken(token) {
+    this.accessToken = token || null;
+  }
+
+  clearAccessToken() {
+    this.accessToken = null;
+  }
+
+  subscribeUnauthorized(listener) {
+    this.unauthorizedListeners.add(listener);
+    return () => this.unauthorizedListeners.delete(listener);
+  }
+
+  notifyUnauthorized() {
+    this.clearAccessToken();
+    for (const listener of this.unauthorizedListeners) listener();
   }
 
   subscribe(listener) {
@@ -81,11 +115,15 @@ class ApiClient {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const authorization = options.auth !== false && this.accessToken
+        ? { Authorization: `Bearer ${this.accessToken}` }
+        : {};
       const response = await fetch(url, {
         method: options.method || "GET",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
+          ...authorization,
           ...(options.headers || {}),
         },
         body: options.body,
@@ -93,6 +131,7 @@ class ApiClient {
       });
       clearTimeout(timeoutId);
       if (!response.ok) {
+        if (response.status === 401 && options.auth !== false) this.notifyUnauthorized();
         let message = `HTTP ${response.status}`;
         try {
           const errorData = await response.json();

@@ -1,6 +1,8 @@
 ﻿from __future__ import annotations
 
+import sys
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,15 +28,40 @@ class Settings(BaseSettings):
     # Local sqlite avoids opening the teammate's MySQL database by accident.
     # Set DATABASE_URL to the MySQL URL when that server should be used.
     database_url: str = Field(default="sqlite:///./stockwise_integrated.db")
-    secret_key: str = "change-me"
+    database_pool_size: int = Field(default=5, ge=1)
+    database_max_overflow: int = Field(default=5, ge=0)
+    database_pool_timeout_seconds: int = Field(default=30, ge=1)
+    database_pool_recycle_seconds: int = Field(default=1800, ge=1)
+    database_connect_timeout_seconds: int = Field(default=10, ge=1)
+    database_read_timeout_seconds: int = Field(default=30, ge=1)
+    database_write_timeout_seconds: int = Field(default=30, ge=1)
+    database_ssl_mode: Literal["disabled", "required", "verify_ca", "verify_identity"] = "disabled"
+    database_ssl_ca: str = ""
     cors_origins: str = "http://localhost:3000"
-    lstm_python: str = r"C:\Users\Gigabyte\anaconda3\envs\pytorch-ids\python.exe"
-    xgb_python: str = r"C:\Users\Gigabyte\anaconda3\python.exe"
+    auth_enabled: bool = False
+    admin_username: str = ""
+    admin_password_hash: str = ""
+    jwt_signing_key: str = ""
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=60)
+    auth_max_failed_attempts: int = Field(default=5, ge=1, le=20)
+    auth_failure_window_seconds: int = Field(default=900, ge=60, le=3600)
+    auth_lockout_seconds: int = Field(default=900, ge=60, le=3600)
+    # A single environment is the portable default. Existing Windows installs
+    # can keep overriding either interpreter through their local .env file.
+    lstm_python: str = sys.executable
+    xgb_python: str = sys.executable
     # The assistant calls a tool-capable chat API. Leave these empty until a provider is chosen.
     assistant_provider: str = ""
     assistant_model: str = ""
     assistant_api_key: str = ""
     assistant_base_url: str = ""
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
+
+    def allowed_cors_origins(self) -> list[str]:
+        return [origin.strip().rstrip("/") for origin in self.cors_origins.split(",") if origin.strip()]
 
 
 settings = Settings()

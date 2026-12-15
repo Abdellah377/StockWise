@@ -1,5 +1,7 @@
 """Assistant tests. Language-model calls are mocked. Optimizer numbers are not invented here."""
 
+import uuid
+
 from app.ai.assistant import agent
 from app.ai.assistant.tools import get_inventory, get_quality_life, run_tool
 from app.core.configuration import settings
@@ -21,18 +23,19 @@ def test_unconfigured_assistant_does_not_invent_a_recommendation(monkeypatch):
 
 
 def test_inventory_tool_reads_a_created_stock_record():
-    created = client.post("/api/ingredients", json={"name": "Assistant basil", "unit_of_measure": "kg", "min_threshold": 1})
+    ingredient_name = f"Assistant basil {uuid.uuid4().hex[:8]}"
+    created = client.post("/api/ingredients", json={"name": ingredient_name, "unit_of_measure": "kg", "min_threshold": 1})
     assert created.status_code == 200, created.text
     ingredient_id = created.json()["id"]
     assert client.post("/api/stocks/entrees", json={"ingredient_id": ingredient_id, "quantity": 2.5}).status_code == 200
     db = _session()
     try:
-        result = get_inventory(db, {"ingredient_name": "assistant basil"})
+        result = get_inventory(db, {"ingredient_name": ingredient_name})
     finally:
         db.close()
     assert result["ok"] is True
     row = result["ingredients"][0]
-    assert row["ingredient_name"] == "Assistant basil"
+    assert row["ingredient_name"] == ingredient_name
     assert row["aggregate_stock"] == 2.5
     assert row["unit"] == "kg"
     assert "ai_product_id" not in row
@@ -49,13 +52,15 @@ def test_unknown_ingredient_is_not_replaced():
 
 
 def test_quality_tool_asks_for_missing_assessment_values():
-    created = client.post("/api/ingredients", json={"name": "Assistant chicken", "unit_of_measure": "kg", "min_threshold": 1})
+    ingredient_name = f"Assistant chicken {uuid.uuid4().hex[:8]}"
+    created = client.post("/api/ingredients", json={"name": ingredient_name, "unit_of_measure": "kg", "min_threshold": 1})
+    assert created.status_code == 200, created.text
     ingredient_id = created.json()["id"]
     lot = client.post("/api/lots", json={"ingredient_id": ingredient_id, "quantity": 1, "expiration_date": "2026-12-01T00:00:00"})
     assert lot.status_code == 200, lot.text
     db = _session()
     try:
-        result = get_quality_life(db, {"ingredient_name": "Assistant chicken"})
+        result = get_quality_life(db, {"ingredient_name": ingredient_name})
     finally:
         db.close()
     assert result["record_type"] == "stored_quality"
@@ -66,6 +71,12 @@ def test_quality_tool_asks_for_missing_assessment_values():
 
 def test_chat_explains_optimizer_output_without_changing_it(monkeypatch):
     calls = []
+    ingredient_name = f"Assistant tomato {uuid.uuid4().hex[:8]}"
+    created = client.post(
+        "/api/ingredients",
+        json={"name": ingredient_name, "unit_of_measure": "kg", "min_threshold": 1},
+    )
+    assert created.status_code == 200, created.text
 
     def fake_complete(messages, tools):
         calls.append(messages)
@@ -75,7 +86,7 @@ def test_chat_explains_optimizer_output_without_changing_it(monkeypatch):
                 "tool_calls": [{
                     "id": "call-1",
                     "name": "generate_purchase_recommendation",
-                    "arguments": {"ingredient_name": "Tomato", "requested_delivery_date": "2026-11-14"},
+                    "arguments": {"ingredient_name": ingredient_name, "requested_delivery_date": "2026-11-14"},
                 }],
             }
         return {"content": "The optimizer recommends 4.5 kg of Tomato.", "tool_calls": []}

@@ -4,7 +4,7 @@ import { useApp } from "../../context/AppContext.jsx";
 import { Button, Field, TextInput } from "../ui.jsx";
 
 export default function SettingsModal() {
-  const { isSettingsOpen, setIsSettingsOpen, backendUrl, updateBackendUrl, backendHealth, testBackendConnection } = useApp();
+  const { isSettingsOpen, setIsSettingsOpen, backendUrl, updateBackendUrl, backendHealth, testBackendConnection, canChangeBackendUrl } = useApp();
   const [url, setUrl] = useState(backendUrl);
   const dialogRef = useRef(null);
 
@@ -42,12 +42,14 @@ export default function SettingsModal() {
         </div>
         <div className="p-5">
           <Field label="API base URL">
-            <TextInput value={url} onChange={(event) => setUrl(event.target.value)} />
+            <TextInput value={url} onChange={(event) => setUrl(event.target.value)} readOnly={!canChangeBackendUrl} />
           </Field>
+          {!canChangeBackendUrl && <p className="mt-2 text-xs text-slate-500">Fixed by VITE_API_BASE_URL for this production build.</p>}
           <p className="mt-3 text-sm text-slate-600">{backendHealth.message || "Not checked yet."}</p>
           <div className="mt-4 flex justify-end gap-2">
             <Button
               variant="secondary"
+              disabled={!canChangeBackendUrl}
               onClick={() => {
                 updateBackendUrl(url);
                 testBackendConnection();

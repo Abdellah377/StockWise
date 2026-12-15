@@ -1,8 +1,9 @@
-"""Run the trained models without installing them into the FastAPI environment.
+"""Run the trained models through a configurable Python interpreter.
 
-The LSTM weights load in the existing PyTorch conda environment.
-The quality-life model loads in the base Anaconda environment, which has XGBoost.
-The purchasing rules are ordinary Python and run inside the API process.
+The portable runtime installs PyTorch and XGBoost beside FastAPI and therefore
+uses the current interpreter for both models. Existing split environments can
+still be selected with LSTM_PYTHON and XGB_PYTHON. The purchasing rules remain
+ordinary Python and run inside the API process.
 """
 
 from __future__ import annotations
