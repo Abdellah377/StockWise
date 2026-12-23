@@ -2,7 +2,7 @@
 
 Unchanged create, read, update, and delete operations keep the teammate's Pydantic models. OpenAPI at http://127.0.0.1:8000/docs is the source for those bodies. This page records the paths the interface actually calls, including the generation paths added for the models.
 
-Errors from the new paths use FastAPI's `detail` string. The interface shows that string. It does not replace a failed call with sample data. An empty list renders an empty state.
+Errors from the new paths use FastAPI's `detail` field. It is a string for simple failures and an object with `code`, `message`, and details for V6 data-validation failures. The interface shows that message. It does not replace a failed call with sample data. An empty list renders an empty state.
 
 ## Operations
 
@@ -38,23 +38,27 @@ A lot quantity is not added to the aggregate stock balance. The inventory page a
 
 `POST /api/predictions/generate`
 
-Request: `ingredient_id`, `ai_product_id`, `history_source` (`request`, `consumption`, or `demo`), `forecast_start_date` when the source is not demo, and either 28 history points or the confirmation that the supplied values are already chronological. `save` defaults to false. Demo history cannot be saved.
+V6 is the only demand model. The application environment chooses the history source; the request never selects a model or a history source.
 
-Response: `estimated: true`, `demo_data`, `identity`, and `forecast` with seven `daily_predictions`, `weekly_total`, `unit`, and `model_version`. The weekly total is the sum of the seven days.
+Request: `ingredient_id`, optional `ai_product_id`, optional `forecast_start_date`, and `save` (default false). In the simulation environment an omitted date defaults to the latest supported origin. In the operational environment the date is required.
+
+Response: `estimated: true`, `demo_data`, `history_source`, `provenance` (`source`, `synthetic`, `store`, `dataset`, `forecast_origin`), `identity`, and `forecast` with seven `daily_predictions`, `weekly_total`, `unit`, `forecast_start_date`, `model_version` (`lstm-demand-v6-multi-core`), and `data_provenance`. The weekly total is the sum of the seven days.
 
 History rules, enforced before the model runs:
 
-- Consumption history must be 28 single-day records ending the day before the forecast start. Multi-day records are ignored. Two records on the same day return 409. Missing days are not filled.
-- Supplied history must contain 28 quantities. If dates are present they must be those 28 days in order. If dates are absent, `confirm_chronological_history` must be true.
-- The ingredient unit must match the model unit. The only alias is backend `unit` with model `pieces`, and the quantity is not converted. Grams are not converted to kilograms.
+- Simulation uses only the synthetic SIM001 dataset (`ai/data/stockwise_v6_sim001_2021_2025.csv`). It accepts no supplied history and cannot be mixed with operational records.
+- Operational forecasts require the configured `FORECAST_STORE_ID` to be a V6 bundle store. An unknown restaurant is never renamed to SIM001.
+- Operational history must contain the original 14 columns for all 41 products and every calendar day from the bundle `fit_start` (2021-01-01) through the forecast origin. Missing days, missing products, non-daily or duplicate consumption records and missing real customer counts are reported explicitly; nothing is padded or invented.
+- The ingredient unit must match the V6 unit. The only alias is backend `unit` with model `pieces`, and the quantity is not converted. Grams are not converted to kilograms.
+- Synthetic forecasts cannot be saved and cannot drive a purchasing recommendation.
 
-`GET /api/predictions/catalog` returns the products whose LSTM and quality-model names agree, the known packaging types, and whether each runtime answered. A runtime that is down is reported in `errors`. The catalog is not invented.
+`GET /api/predictions/catalog` returns the 41 V6 products, the learned Tuesday closure, lookback 14, horizon 7, the active `forecast_data_source`, the simulation date bounds and the operational store requirements. A runtime that is down is reported in `errors`. The catalog is not invented.
 
 `POST /api/predictions/mappings` stores a confirmed link when the names differ. The body is `ingredient_id`, `ai_product_id`, and `confirm_different_names: true`. A mapping is rejected when the current ingredient name no longer matches the name that was confirmed.
 
-`POST /api/predictions` still saves one row. The interface uses it to store the weekly total after a non-demo forecast. The seven daily values stay in the generate response because the existing prediction table has one quantity column.
+`POST /api/predictions` still saves one row. The interface uses it to store the weekly total after an operational forecast. The seven daily values stay in the generate response because the existing prediction table has one quantity column.
 
-Page: Forecast. Service: `PredictionService` through `LSTMAdapter`. Model: `ai/models/lstm_model.pth`.
+Page: Forecast. Service: `PredictionService` through `LSTMAdapter`. Model: V6 ensemble `ai/models/lstm_v6/` (`checkpoint_best_s42.pt`, `s43`, `s44`).
 
 ## Quality life
 
@@ -72,7 +76,7 @@ Page: Quality. Service: `LotService` through `FreshnessAdapter`. Model: `ai/mode
 
 `POST /api/optimisations/generate`
 
-Request: `ingredient_id`, `ai_product_id`, `planning_start_date`, exactly seven `daily_predictions` for the seven dates that start on that day, optional `safety_stock`, `closed_weekdays`, `suppliers` (name, unit price, lead time), and `incoming_deliveries` (quantity, arrival date, optional official expiry). `use_lot_quantities` chooses one stock source. `save` defaults to false.
+Request: `ingredient_id`, `ai_product_id`, `planning_start_date`, exactly seven `daily_predictions` for the seven dates that start on that day, optional `safety_stock`, `closed_weekdays`, `suppliers` (name, unit price, lead time), and `incoming_deliveries` (quantity, arrival date, optional official expiry). `use_lot_quantities` chooses one stock source. `forecast_provenance` may be `operational`, `simulation` or `unknown`; `simulation` is rejected. `save` defaults to false.
 
 Response: `order_created: false`, `stock_source` (`aggregate_stock` or `lot_quantities`), `recommended_quantity`, supplier fields when a supplier was supplied, and warnings. Flexible quantities stay in kilograms or liters. Piece quantities are rounded up. The two stock sources are not added. If they differ, the response warns about the unused source.
 
@@ -89,6 +93,6 @@ Page: Purchasing. Service: `OptimizerService` through `OptimizerAdapter`. Model:
 | `GET /api/analytics/dashboard` | `consumption_by_unit` (one group per unit), `low_stock`, `lots_expiring` | Dashboard |
 | `GET /api/analytics/consommation` | Stored consumption records | Dashboard |
 | `GET /api/analytics/alertes` | Low stock, expired lots, lots expiring within 7 days | Dashboard |
-| `GET /api/predictions/training-report` | `live: false`. LSTM R² and WAPE are unitless scores. Shelf-life error is reported separately for perishable and long-life products. | Training report |
+| `GET /api/predictions/training-report` | `live: false`. V6 metadata (lookback, horizon, three-checkpoint ensemble) and the separate shelf-life errors. Legacy 28-day LSTM scores are no longer reported. | Training report |
 
-The training report reads `ai/results/metrics/lstm_metrics.json` and `shelf_life_metrics.json`. It is the saved evaluation, not a new run.
+The training report reads `ai/results/metrics/shelf_life_metrics.json` and reports saved V6 model metadata. It is not a new run.

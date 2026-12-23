@@ -5,7 +5,6 @@ import {
   Brain,
   CalendarDays,
   Carrot,
-  FileText,
   LayoutDashboard,
   Lightbulb,
   LineChart,
@@ -23,6 +22,7 @@ const groups = [
     label: "Operations",
     items: [
       { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/assistant", label: "AI assistant", icon: Bot },
       { to: "/ingredients", label: "Ingredients", icon: Carrot },
       { to: "/menu", label: "Menu", icon: UtensilsCrossed },
       { to: "/sales", label: "Sales", icon: ShoppingCart },
@@ -42,8 +42,6 @@ const groups = [
       { to: "/forecast", label: "Demand forecast", icon: LineChart },
       { to: "/quality", label: "Quality life", icon: Sparkles },
       { to: "/purchasing", label: "Purchasing", icon: Lightbulb },
-      { to: "/assistant", label: "AI assistant", icon: Bot },
-      { to: "/training-report", label: "Training report", icon: FileText },
     ],
   },
 ];

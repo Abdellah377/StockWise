@@ -1,5 +1,6 @@
 import uuid
 
+from app.core.configuration import settings
 from backend.tests.test_stockwise import client
 
 
@@ -17,14 +18,14 @@ def _ingredient(name, unit):
     return created.json()
 
 
-def test_lstm_demo_forecast_and_optimizer_and_quality_model():
+def test_v6_forecast_optimizer_and_quality_model(monkeypatch):
+    monkeypatch.setattr(settings, "forecast_data_source", "simulation")
     tomato = _ingredient("Tomato", "kg")
     forecast = client.post(
         "/api/predictions/generate",
         json={
             "ingredient_id": tomato["id"],
             "ai_product_id": "ING001",
-            "history_source": "demo",
             "save": False,
         },
     )
@@ -32,11 +33,13 @@ def test_lstm_demo_forecast_and_optimizer_and_quality_model():
     body = forecast.json()
     assert body["estimated"] is True
     assert body["demo_data"] is True
-    assert body["history_source"] == "demonstration_dataset"
+    assert body["history_source"] == "simulation"
+    assert body["provenance"]["synthetic"] is True
     daily = body["forecast"]["daily_predictions"]
     assert len(daily) == 7
     assert body["forecast"]["unit"] == "kg"
     assert body["forecast"]["product_id"] == "ING001"
+    assert body["forecast"]["model_version"] == "lstm-demand-v6-multi-core"
     weekly = round(sum(item["quantity"] for item in daily), 3)
     assert abs(weekly - body["forecast"]["weekly_total"]) < 0.001
 

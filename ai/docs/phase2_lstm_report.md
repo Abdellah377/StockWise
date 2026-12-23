@@ -1,3 +1,5 @@
+> **Historical note:** this report describes the retired 28-day LSTM. V6 is now the only demand model. See `docs/v6_migration.md`.
+
 # Phase 2 — LSTM demand forecasting
 
 The LSTM forecasts the next seven days of consumption for one ingredient. It does not decide purchase quantities. A later optimizer will combine these daily forecasts with inventory, usable life, and supplier lead times.

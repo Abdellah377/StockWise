@@ -9,12 +9,12 @@ class PredictionService:
         self.repo = PredictionRepository(db)
         self.adapter = LSTMAdapter()
 
-    def prepare_data(self, ingredient_id: int, history, dates, service_id=None, available_quantity=None, horizon_days=7):
-        return self.adapter.prepare_payload(ingredient_id, history, dates, service_id, available_quantity, horizon_days)
+    def prepare_data(self, payload: dict) -> dict:
+        return self.adapter.prepare_payload(payload)
 
-    def request_prediction(self, ingredient_id: int, history, dates, service_id=None, available_quantity=None, horizon_days=7):
-        payload = self.prepare_data(ingredient_id, history, dates, service_id, available_quantity, horizon_days)
-        response = self.adapter.request_prediction(payload)
+    def request_prediction(self, payload: dict):
+        prepared = self.prepare_data(payload)
+        response = self.adapter.request_prediction(prepared)
         if response.get("status") == "not_available":
             raise HTTPException(status_code=503, detail=response["message"])
         return response

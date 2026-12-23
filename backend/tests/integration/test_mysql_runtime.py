@@ -65,6 +65,9 @@ def test_mysql_lstm_xgboost_and_optimizer_paths():
     from app.core.security import create_access_token
     from app.main import app
 
+    # This smoke test runs the V6 simulation environment explicitly.
+    settings.forecast_data_source = "simulation"
+
     # ING001 is explicitly mapped to Tomato by the existing model-safety checks.
     ingredient_name = "Tomato"
     with TestClient(app) as client:
@@ -87,7 +90,6 @@ def test_mysql_lstm_xgboost_and_optimizer_paths():
             json={
                 "ingredient_id": ingredient_id,
                 "ai_product_id": "ING001",
-                "history_source": "demo",
                 "save": False,
             },
         )

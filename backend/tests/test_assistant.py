@@ -16,7 +16,7 @@ def test_unconfigured_assistant_does_not_invent_a_recommendation(monkeypatch):
     monkeypatch.setattr(settings, "assistant_provider", "")
     monkeypatch.setattr(settings, "assistant_model", "")
     monkeypatch.setattr(settings, "assistant_api_key", "")
-    response = client.post("/api/assistant/chat", json={"message": "What should I buy?"})
+    response = client.post("/api/assistant/chat", json={"message": "Hello, can you help me?"})
     assert response.status_code == 503
     assert "not configured" in response.json()["detail"].lower()
     assert "recommendations" not in response.json()
@@ -36,8 +36,9 @@ def test_inventory_tool_reads_a_created_stock_record():
     assert result["ok"] is True
     row = result["ingredients"][0]
     assert row["ingredient_name"] == ingredient_name
-    assert row["aggregate_stock"] == 2.5
+    assert row["stock"] == 2.5
     assert row["unit"] == "kg"
+    assert row["status"] in {"ok", "low"}
     assert "ai_product_id" not in row
 
 
@@ -109,7 +110,9 @@ def test_chat_explains_optimizer_output_without_changing_it(monkeypatch):
         }
 
     monkeypatch.setattr(agent, "complete", fake_complete)
-    monkeypatch.setattr("app.ai.assistant.tools.recommend_for_manager", fake_recommend)
+    monkeypatch.setattr("app.ai.assistant.tools.integration.recommend_for_manager", fake_recommend)
+    monkeypatch.setattr(settings, "forecast_data_source", "operational")
+    monkeypatch.setattr(settings, "forecast_store_id", "SIM001")
     monkeypatch.setattr(settings, "assistant_provider", "ollama")
     monkeypatch.setattr(settings, "assistant_model", "test-model")
     monkeypatch.setattr(settings, "assistant_base_url", "http://127.0.0.1:11434/v1")

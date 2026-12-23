@@ -1,3 +1,5 @@
+> **Historical note:** this report describes the retired 28-day LSTM. V6 is now the only demand model. See `docs/v6_migration.md`.
+
 # Phase 1 — Dataset assessment and modeling proposal
 
 Status: inspection only. No model has been trained.

@@ -4,6 +4,9 @@ The portable runtime installs PyTorch and XGBoost beside FastAPI and therefore
 uses the current interpreter for both models. Existing split environments can
 still be selected with LSTM_PYTHON and XGB_PYTHON. The purchasing rules remain
 ordinary Python and run inside the API process.
+
+The demand model is V6 only (``ai/scripts/infer_lstm_v6.py``). There is no
+fallback to the retired 28-day LSTM.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from app.ai.errors import IntegrationError
@@ -18,8 +22,13 @@ from app.core.configuration import settings
 
 INTEGRATED_ROOT = Path(__file__).resolve().parents[3]
 AI_ROOT = INTEGRATED_ROOT / "ai"
-LSTM_SCRIPT = AI_ROOT / "scripts" / "infer_lstm.py"
+V6_SCRIPT = AI_ROOT / "scripts" / "infer_lstm_v6.py"
 SHELF_SCRIPT = AI_ROOT / "scripts" / "infer_shelf_life.py"
+V6_MODEL_VERSION = "lstm-demand-v6-multi-core"
+# On a ~4 GB VM, serialize heavy model subprocesses instead of allowing
+# unbounded concurrent PyTorch/XGBoost processes.
+_V6_SLOT = threading.Semaphore(1)
+_XGB_SLOT = threading.Semaphore(1)
 
 
 def _python(path: str, label: str) -> str:
@@ -66,51 +75,70 @@ def run_script(python: str, script: Path, payload: dict, timeout: int = 180) -> 
 _CATALOGS: dict[str, dict] = {}
 
 
-def lstm_catalog() -> dict:
-    if "lstm" not in _CATALOGS:
-        _CATALOGS["lstm"] = run_script(
-            _python(settings.lstm_python, "LSTM"),
-            LSTM_SCRIPT,
-            {"mode": "catalog"},
-            timeout=120,
-        )
-    return _CATALOGS["lstm"]
+def forecast_catalog() -> dict:
+    """Return the V6 catalog after verifying the model identity and ensemble."""
+    if "forecast" not in _CATALOGS:
+        with _V6_SLOT:
+            candidate = run_script(
+                _python(settings.lstm_python, "V6 LSTM"),
+                V6_SCRIPT,
+                {"mode": "catalog"},
+                timeout=120,
+            )
+        if candidate.get("model_version") != V6_MODEL_VERSION:
+            raise IntegrationError(
+                503,
+                "The demand model is not the V6 ensemble "
+                f"({candidate.get('model_version')!r}). No forecast was produced.",
+            )
+        if not candidate.get("products"):
+            raise IntegrationError(503, "The V6 catalog did not report any products.")
+        _CATALOGS["forecast"] = candidate
+    return _CATALOGS["forecast"]
 
 
 def shelf_catalog() -> dict:
     if "shelf" not in _CATALOGS:
-        _CATALOGS["shelf"] = run_script(
-            _python(settings.xgb_python, "XGBoost"),
-            SHELF_SCRIPT,
-            {"mode": "catalog"},
-            timeout=120,
-        )
+        with _XGB_SLOT:
+            _CATALOGS["shelf"] = run_script(
+                _python(settings.xgb_python, "XGBoost"),
+                SHELF_SCRIPT,
+                {"mode": "catalog"},
+                timeout=120,
+            )
     return _CATALOGS["shelf"]
 
 
 def predict_demand(payload: dict) -> dict:
-    return run_script(
-        _python(settings.lstm_python, "LSTM"),
-        LSTM_SCRIPT,
-        {"mode": "predict", **payload},
-        timeout=180,
-    )
+    """Run the V6 ensemble. ``payload`` must state its source and history."""
+    with _V6_SLOT:
+        return run_script(
+            _python(settings.lstm_python, "V6 LSTM"),
+            V6_SCRIPT,
+            {"mode": "predict", **payload},
+            timeout=240,
+        )
 
 
-def demo_history(product_id: str, forecast_start_date: str | None) -> dict:
-    body = {"mode": "demo_history", "product_id": product_id}
-    if forecast_start_date:
-        body["forecast_start_date"] = forecast_start_date
-    return run_script(_python(settings.lstm_python, "LSTM"), LSTM_SCRIPT, body, timeout=120)
+def predict_demand_batch(payload: dict) -> dict:
+    """Run V6 once and return every product of the store (41 for SIM001)."""
+    with _V6_SLOT:
+        return run_script(
+            _python(settings.lstm_python, "V6 LSTM"),
+            V6_SCRIPT,
+            {"mode": "predict_all", **payload},
+            timeout=240,
+        )
 
 
 def predict_shelf_life(features: dict) -> dict:
-    return run_script(
-        _python(settings.xgb_python, "XGBoost"),
-        SHELF_SCRIPT,
-        {"mode": "predict", "features": features},
-        timeout=120,
-    )
+    with _XGB_SLOT:
+        return run_script(
+            _python(settings.xgb_python, "XGBoost"),
+            SHELF_SCRIPT,
+            {"mode": "predict", "features": features},
+            timeout=120,
+        )
 
 
 def run_optimizer(demand_forecast, inventory, incoming_deliveries, suppliers, config) -> dict:
@@ -135,4 +163,3 @@ def _load_optimizer():
     from purchasing_optimizer import recommend_purchase
 
     return recommend_purchase
-

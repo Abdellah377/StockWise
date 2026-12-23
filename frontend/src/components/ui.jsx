@@ -100,7 +100,10 @@ export function Bars({ items, tone = "blue", label = "Chart" }) {
           <div className="h-3 overflow-hidden rounded-full bg-slate-100">
             <div
               className={`sw-bar h-full rounded-full bg-gradient-to-r ${barTones[tone] || barTones.blue}`}
-              style={{ width: `${Math.max(6, (Number(item.value) / max) * 100)}%`, animationDelay: `${index * 40}ms` }}
+              style={{
+                width: Number(item.value) > 0 ? `${Math.max(6, (Number(item.value) / max) * 100)}%` : "0%",
+                animationDelay: `${index * 40}ms`,
+              }}
             />
           </div>
           <span className="hidden font-mono text-slate-700 sm:block">{item.display ?? item.value}</span>

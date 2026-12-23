@@ -1,9 +1,26 @@
-"""Translate backend records into the existing model and optimizer inputs."""
+"""Translate backend records into the V6 demand model and optimizer inputs.
+
+V6 is the only demand-forecasting model. The application environment selects
+the history source:
+
+* ``simulation`` - the synthetic SIM001 dataset. Forecasts are marked as
+  synthetic and can never be saved as operational predictions or drive a
+  purchase recommendation.
+* ``operational`` - real restaurant observations. The adapter validates the
+  configured V6 store identity, the complete daily consumption history for all
+  required ingredients and the real customer counts. Missing observations raise
+  explicit errors; nothing is padded, renamed or invented.
+"""
 
 from __future__ import annotations
 
+import copy
 import json
-from datetime import datetime, timedelta
+import math
+from datetime import date, datetime, time, timedelta
+from functools import lru_cache
+
+from sqlalchemy import inspect, text
 
 from app.ai.adapters.freshness_adapter import FreshnessAdapter
 from app.ai.adapters.lstm_adapter import LSTMAdapter
@@ -22,46 +39,66 @@ from app.ai.mapping import (
 )
 from app.ai.runtime import (
     INTEGRATED_ROOT,
-    demo_history,
-    lstm_catalog,
+    V6_MODEL_VERSION,
+    forecast_catalog,
+    predict_demand_batch,
     predict_shelf_life,
     shelf_catalog,
 )
+from app.core.configuration import settings
+from app.models.consommation import Consumption
+from app.models.ingredient import Ingredient
 from app.models.lot import Lot
-from app.repositories.consommation_repository import ConsommationRepository
 from app.repositories.ingredient_repository import IngredientRepository
 from app.repositories.optimisation_repository import OptimisationRepository
 from app.repositories.prediction_repository import PredictionRepository
 from app.repositories.service_repository import ServiceRepository
 from app.repositories.stock_repository import StockRepository
 
-LOOKBACK = 28
 HORIZON = 7
+CUSTOMER_COUNT_TABLE = "customer_counts"
+CUSTOMER_COUNT_COLUMNS = {"restaurant_id", "count_date", "customer_count"}
 
 
 def catalog() -> dict:
-    lstm_error = None
+    forecast_error = None
     shelf_error = None
-    lstm = None
+    forecast = None
     shelf = None
     try:
-        lstm = lstm_catalog()
+        forecast = forecast_catalog()
     except IntegrationError as exc:
-        lstm_error = exc.detail
+        forecast_error = exc.detail
     try:
         shelf = shelf_catalog()
     except IntegrationError as exc:
         shelf_error = exc.detail
 
-    products = _merge_products(lstm, shelf)
+    products = _merge_products(forecast, shelf)
+    simulation = (forecast or {}).get("simulation")
+    operational = dict((forecast or {}).get("operational") or {})
+    operational.update(
+        {
+            "store_id": settings.forecast_store_id or None,
+            "configured": bool(settings.forecast_store_id),
+            "configured_store_supported": bool(
+                settings.forecast_store_id
+                and settings.forecast_store_id in set(operational.get("bundle_stores") or [])
+            ),
+        }
+    )
     return {
         "products": products,
         "packaging_types": (shelf or {}).get("packaging_types", []),
-        "closed_weekdays": (lstm or {}).get("closed_weekdays", []),
-        "lookback": (lstm or {}).get("lookback", LOOKBACK),
-        "horizon": (lstm or {}).get("horizon", HORIZON),
-        "demo_dataset": (lstm or {}).get("demo_dataset"),
-        "lstm_model_version": (lstm or {}).get("model_version"),
+        "closed_weekdays": (forecast or {}).get("closed_weekdays", []),
+        "lookback": (forecast or {}).get("lookback"),
+        "horizon": (forecast or {}).get("horizon", HORIZON),
+        "forecast_data_source": settings.forecast_data_source,
+        "simulation": simulation,
+        "operational": operational,
+        "fit_start": (forecast or {}).get("fit_start"),
+        "fit_end": (forecast or {}).get("fit_end"),
+        "lstm_model_version": (forecast or {}).get("model_version"),
         "shelf_model_version": (shelf or {}).get("model_version"),
         "historical_mean_baseline_saved": bool((shelf or {}).get("historical_mean_baseline_saved")),
         "unit_alias": {
@@ -69,15 +106,15 @@ def catalog() -> dict:
             "model_unit": "pieces",
             "quantity_converted": False,
         },
-        "lstm_available": lstm is not None,
+        "lstm_available": forecast is not None,
         "xgboost_available": shelf is not None,
-        "errors": [item for item in (lstm_error, shelf_error) if item],
+        "errors": [item for item in (forecast_error, shelf_error) if item],
     }
 
 
 def confirm_mapping(db, payload) -> dict:
     ingredient = _ingredient(db, payload.ingredient_id)
-    product = _lstm_product(payload.ai_product_id)
+    product = _v6_product(payload.ai_product_id)
     shelf_product = _shelf_product(payload.ai_product_id, required=False)
     if shelf_product and shelf_product["name"] != product["name"]:
         raise IntegrationError(
@@ -100,7 +137,7 @@ def confirm_mapping(db, payload) -> dict:
             "ingredient_id": ingredient.id,
             "ai_product_id": product["ai_product_id"],
             "unit_alias_note": alias_note,
-            "message": "The ingredient name and unit already match this model product. No mapping entry was stored.",
+            "message": "The ingredient name and unit already match this V6 product. No mapping entry was stored.",
         }
     if not payload.confirm_different_names:
         raise IntegrationError(
@@ -125,7 +162,7 @@ def confirm_mapping(db, payload) -> dict:
 
 def model_product_for_ingredient(db, ingredient_id: int) -> dict:
     ingredient = _ingredient(db, ingredient_id)
-    product = resolve_product_for_ingredient(ingredient, lstm_catalog()["products"], load_mappings())
+    product = resolve_product_for_ingredient(ingredient, forecast_catalog()["products"], load_mappings())
     if product is None:
         raise IntegrationError(422, UNSUPPORTED_FORECAST)
     identity = resolve_identity(ingredient, product["ai_product_id"], product, load_mappings())
@@ -135,59 +172,59 @@ def model_product_for_ingredient(db, ingredient_id: int) -> dict:
 def generate_forecast(db, payload) -> dict:
     ingredient = _ingredient(db, payload.ingredient_id)
     _optional_service(db, payload.service_id)
+    catalog_body = forecast_catalog()
     product_id = payload.ai_product_id
     if not product_id:
-        product = resolve_product_for_ingredient(ingredient, lstm_catalog()["products"], load_mappings())
+        product = resolve_product_for_ingredient(ingredient, catalog_body["products"], load_mappings())
         if product is None:
             raise IntegrationError(422, UNSUPPORTED_FORECAST)
         product_id = product["ai_product_id"]
-    product = _lstm_product(product_id)
+    product = _v6_product(product_id, catalog_body["products"])
     identity = resolve_identity(ingredient, product_id, product, load_mappings())
+    requested_start = payload.forecast_start_date
 
-    if payload.history_source == "demo":
-        if payload.history:
-            raise IntegrationError(422, "Demo history replaces supplied history. Remove one of them.")
+    if settings.forecast_data_source == "simulation":
         if payload.save:
             raise IntegrationError(
                 422,
-                "Demonstration history cannot be saved as an operational prediction.",
+                {
+                    "code": "simulation_not_savable",
+                    "message": (
+                        "The application is running on the synthetic V6 simulation dataset. "
+                        "Those forecasts cannot be saved as operational predictions."
+                    ),
+                },
             )
-        demonstrated = demo_history(identity["ai_product_id"], payload.forecast_start_date)
-        history = demonstrated["history"]
-        forecast_start = demonstrated["forecast_start_date"]
-        history_source = "demonstration_dataset"
-        demo_meta = demonstrated
-    elif payload.history_source == "consumption":
-        if payload.history:
-            raise IntegrationError(422, "Remove the supplied history when using recorded consumption.")
-        if not payload.forecast_start_date:
-            raise IntegrationError(422, "forecast_start_date is required when history comes from consumption records.")
-        forecast_start = _parse_day(payload.forecast_start_date, "forecast_start_date").isoformat()
-        history = _history_from_consumption(db, ingredient, forecast_start, identity["model_unit"])
-        history_source = "consumption_records"
-        demo_meta = None
+        batch = simulation_batch(requested_start)
+        result = _flatten_batch_item(batch, identity["ai_product_id"])
     else:
-        if not payload.forecast_start_date:
-            raise IntegrationError(422, "forecast_start_date is required.")
-        forecast_start = _parse_day(payload.forecast_start_date, "forecast_start_date").isoformat()
-        history = _history_from_request(payload, forecast_start, identity["model_unit"])
-        history_source = "request"
-        demo_meta = None
-
-    result = LSTMAdapter().request_prediction(
-        {
+        if not requested_start:
+            raise IntegrationError(422, "forecast_start_date is required for operational V6 forecasts.")
+        start = _parse_day(requested_start, "forecast_start_date")
+        origin = start - timedelta(days=1)
+        store = _operational_store(catalog_body)
+        history = operational_history(db, catalog_body, store, origin)
+        request = {
             "ai_product_id": identity["ai_product_id"],
+            "source": "operational",
+            "forecast_start_date": start.isoformat(),
+            "store": store,
             "history": history,
-            "forecast_start_date": forecast_start,
-            "closed_weekdays": payload.closed_weekdays,
         }
-    )
+        result = LSTMAdapter().request_prediction(request)
+
     _reject_placeholder(result)
-    if result.get("unit") != identity["model_unit"]:
-        raise IntegrationError(503, "The model returned a different unit from the mapped product. The result was discarded.")
+    _validate_forecast(result, identity, requested_start)
+    provenance = result.get("data_provenance") or {}
+    demo_data = bool(result.get("demo_data")) or provenance.get("synthetic") is True
 
     saved_id = None
     if payload.save:
+        if demo_data:
+            raise IntegrationError(
+                422,
+                "A synthetic V6 forecast cannot be saved as an operational prediction.",
+            )
         saved = PredictionRepository(db).create(
             ingredient_id=ingredient.id,
             service_id=payload.service_id,
@@ -201,19 +238,153 @@ def generate_forecast(db, payload) -> dict:
 
     return {
         "estimated": True,
-        "demo_data": history_source == "demonstration_dataset",
-        "history_source": history_source,
-        "demo_dataset": demo_meta,
+        "demo_data": demo_data,
+        "history_source": provenance.get("source"),
+        "provenance": provenance,
         "saved_prediction_id": saved_id,
         "saved_field": "predicted_quantity stores the seven-day total. The daily values are in this response.",
         "identity": identity,
         "forecast": result,
-        "note": "Estimated forecast. This is not a recorded consumption and it does not change stock.",
+        "note": (
+            "Synthetic V6 forecast from the SIM001 demonstration dataset. "
+            "It cannot be saved or used for purchasing."
+            if demo_data
+            else "Estimated V6 forecast from validated operational history. "
+            "This is not a recorded consumption and it does not change stock."
+        ),
     }
 
 
+@lru_cache(maxsize=4)
+def _cached_simulation_batch(start_key: str) -> dict:
+    batch = predict_demand_batch(
+        {
+            "source": "simulation",
+            "forecast_start_date": None if start_key == "latest" else start_key,
+        }
+    )
+    _validate_batch(batch)
+    return batch
+
+
+def simulation_batch(forecast_start_date: str | None = None) -> dict:
+    """Return all 41 V6 simulation forecasts, reusing one cached inference."""
+    catalog = forecast_catalog()
+    bounds = catalog["simulation"]
+    if not forecast_start_date:
+        # Resolve the default once so every caller shares the same cache entry.
+        forecast_start_date = bounds["last_forecast_start_date"]
+    key = str(forecast_start_date)[:10]
+    first = bounds["first_forecast_start_date"]
+    last = bounds["last_forecast_start_date"]
+    try:
+        parsed = date.fromisoformat(key)
+    except ValueError as exc:
+        raise IntegrationError(
+            422, f"Could not parse forecast_start_date: {forecast_start_date!r}. Use YYYY-MM-DD."
+        ) from exc
+    if not date.fromisoformat(first) <= parsed <= date.fromisoformat(last):
+        raise IntegrationError(
+            422,
+            f"V6 simulation forecast start must be between {first} and {last}. "
+            "Missing observations are never invented.",
+        )
+    return copy.deepcopy(_cached_simulation_batch(key))
+
+
+def _flatten_batch_item(batch: dict, product_id: str) -> dict:
+    item = next(
+        (row for row in batch.get("products", []) if row.get("product_id") == product_id),
+        None,
+    )
+    if item is None:
+        raise IntegrationError(503, "V6 did not return the requested product. The result was discarded.")
+    return {
+        **item,
+        "model_version": batch.get("model_version"),
+        "restaurant_id": batch.get("restaurant_id"),
+        "lookback": batch.get("lookback"),
+        "horizon": batch.get("horizon"),
+        "closed_weekdays": batch.get("closed_weekdays"),
+        "demo_data": batch.get("demo_data"),
+        "data_provenance": batch.get("data_provenance"),
+    }
+
+
+def _validate_batch(batch: dict) -> None:
+    if batch.get("model_version") != V6_MODEL_VERSION:
+        raise IntegrationError(503, "The demand model is not the V6 ensemble. The result was discarded.")
+    products = batch.get("products")
+    if not isinstance(products, list) or not products:
+        raise IntegrationError(503, "V6 returned no products. The result was discarded.")
+    if len(products) != len(forecast_catalog()["products"]):
+        raise IntegrationError(503, "V6 did not return every supported product. The result was discarded.")
+    seen = set()
+    for item in products:
+        product_id = item.get("product_id")
+        if not product_id or product_id in seen:
+            raise IntegrationError(503, "V6 returned a duplicate or missing product id. The result was discarded.")
+        seen.add(product_id)
+        daily = item.get("daily_predictions")
+        if not isinstance(daily, list) or len(daily) != HORIZON:
+            raise IntegrationError(503, "V6 did not return seven days for every product. The result was discarded.")
+        days = [_parse_day(row.get("date"), "forecast date") for row in daily]
+        if any(later - earlier != timedelta(days=1) for earlier, later in zip(days, days[1:])):
+            raise IntegrationError(503, "V6 forecast dates are not consecutive. The result was discarded.")
+        quantities = []
+        for row in daily:
+            value = row.get("quantity")
+            if not isinstance(value, (int, float)) or not math.isfinite(float(value)) or float(value) < 0:
+                raise IntegrationError(503, "V6 returned an invalid quantity. The result was discarded.")
+            quantities.append(float(value))
+        if abs(sum(quantities) - float(item.get("weekly_total") or 0.0)) > 0.002:
+            raise IntegrationError(503, "A V6 weekly total is inconsistent. The result was discarded.")
+
+
+def batch_forecasts(db, forecast_start_date: str | None = None) -> dict:
+    """Return validated V6 forecasts for every supported product.
+
+    Simulation uses one cached batch inference. Operational mode validates the
+    complete real history once and runs one operational batch inference.
+    """
+    catalog_body = forecast_catalog()
+    if settings.forecast_data_source == "simulation":
+        batch = simulation_batch(forecast_start_date)
+    else:
+        if not forecast_start_date:
+            raise IntegrationError(422, "forecast_start_date is required for operational V6 forecasts.")
+        start = _parse_day(forecast_start_date, "forecast_start_date")
+        store = _operational_store(catalog_body)
+        history = operational_history(db, catalog_body, store, start - timedelta(days=1))
+        batch = predict_demand_batch(
+            {
+                "source": "operational",
+                "forecast_start_date": start.isoformat(),
+                "store": store,
+                "history": history,
+            }
+        )
+        _validate_batch(batch)
+
+    ingredients = db.query(Ingredient).all()
+    by_name = {item.name.strip().casefold(): item for item in ingredients}
+    for item in batch["products"]:
+        item["model_version"] = batch.get("model_version")
+        ingredient = by_name.get(str(item.get("product_name") or "").strip().casefold())
+        item["ingredient_id"] = ingredient.id if ingredient is not None else None
+        item["database_name"] = ingredient.name if ingredient is not None else None
+        item["backend_unit"] = (
+            ingredient.unit_of_measure
+            if ingredient is not None
+            else ("unit" if item.get("unit") == "pieces" else item.get("unit"))
+        )
+        item["minimum_stock"] = float(ingredient.min_threshold or 0) if ingredient is not None else None
+    batch["synthetic"] = bool(batch.get("demo_data"))
+    return batch
+
+
 def _quality_products() -> list[dict]:
-    return quality_identity_products(lstm_catalog()["products"], shelf_catalog()["products"])
+    return quality_identity_products(forecast_catalog()["products"], shelf_catalog()["products"])
 
 
 def quality_product_for_lot(db, lot_id: int) -> dict:
@@ -252,13 +423,13 @@ def estimate_quality(db, lot_id: int, payload) -> dict:
     shelf_product = products.get(product_id)
     if shelf_product is None:
         raise IntegrationError(422, f"Unknown model product id {product_id!r}.")
-    lstm_product = _lstm_product(product_id)
-    if shelf_product["name"] != lstm_product["name"]:
+    demand_product = _v6_product(product_id)
+    if shelf_product["name"] != demand_product["name"]:
         raise IntegrationError(422, "The demand model and the quality model do not agree on this product name.")
     catalog_product = {
         "ai_product_id": shelf_product["ai_product_id"],
         "name": shelf_product["name"],
-        "unit": lstm_product["unit"],
+        "unit": demand_product["unit"],
         "category": shelf_product["category"],
     }
     identity = resolve_identity(ingredient, product_id, catalog_product, load_mappings())
@@ -336,8 +507,21 @@ def lots_hold_usable_stock(lots) -> bool:
 def recommend_for_manager(db, payload) -> dict:
     from app.schemas.ai_schema import PredictionGenerateRequest, PurchaseGenerateRequest
 
+    if settings.forecast_data_source != "operational":
+        raise IntegrationError(
+            422,
+            {
+                "code": "simulation_not_purchasable",
+                "message": (
+                    "The application is running on the synthetic V6 demonstration dataset. "
+                    "Simulated demand cannot drive a purchasing recommendation or any "
+                    "operational write. Configure real V6 history and "
+                    "FORECAST_DATA_SOURCE=operational to use purchasing."
+                ),
+            },
+        )
     ingredient = _ingredient(db, payload.ingredient_id)
-    product = resolve_product_for_ingredient(ingredient, lstm_catalog()["products"], load_mappings())
+    product = resolve_product_for_ingredient(ingredient, forecast_catalog()["products"], load_mappings())
     if product is None:
         raise IntegrationError(422, UNSUPPORTED_FORECAST)
     forecast_start = datetime.now().date()
@@ -352,7 +536,6 @@ def recommend_for_manager(db, payload) -> dict:
             ingredient_id=ingredient.id,
             ai_product_id=product["ai_product_id"],
             forecast_start_date=forecast_start.isoformat(),
-            history_source="consumption",
             save=False,
         ),
     )
@@ -378,6 +561,7 @@ def recommend_for_manager(db, payload) -> dict:
             incoming_deliveries=[],
             use_lot_quantities=use_lots,
             save=False,
+            forecast_provenance="operational",
         ),
     )
     result = purchase["recommendation_result"]
@@ -386,13 +570,13 @@ def recommend_for_manager(db, payload) -> dict:
     display_unit = identity["backend_unit"]
     warnings = []
     for warning in result.get("warnings") or []:
-        text = str(warning)
-        lowered = text.lower()
+        text_value = str(warning)
+        lowered = text_value.lower()
         if "not added together" in lowered or "not a purchase order" in lowered or "selected source" in lowered or "was not added" in lowered:
             continue
         if "supplier" in lowered:
             continue
-        warnings.append(text)
+        warnings.append(text_value)
     if purchase["stock_source"] == "lots":
         stock_note = (
             "Usable stock is the lot quantity. The aggregate balance was not added, so stock was not counted twice."
@@ -438,6 +622,7 @@ def recommend_for_manager(db, payload) -> dict:
         "explanation": explanation,
         "warnings": warnings,
         "purchase_order_created": False,
+        "data_provenance": {"source": "operational", "synthetic": False},
         "note": "This is a quantity recommendation, not a purchase order. The forecast starts on the current seven-day window, not on the requested delivery date.",
     }
 
@@ -445,7 +630,20 @@ def recommend_for_manager(db, payload) -> dict:
 def generate_purchase(db, payload) -> dict:
     ingredient = _ingredient(db, payload.ingredient_id)
     _optional_service(db, payload.service_id)
-    product = _lstm_product(payload.ai_product_id)
+    provenance = getattr(payload, "forecast_provenance", "unknown")
+    if provenance == "simulation":
+        raise IntegrationError(
+            422,
+            {
+                "code": "simulation_not_purchasable",
+                "message": (
+                    "The supplied daily predictions come from the synthetic V6 "
+                    "simulation dataset. They cannot be turned into a purchasing "
+                    "record or recommendation."
+                ),
+            },
+        )
+    product = _v6_product(payload.ai_product_id)
     identity = resolve_identity(ingredient, payload.ai_product_id, product, load_mappings())
     start = _parse_day(payload.planning_start_date, "planning_start_date")
     expected = [(start + timedelta(days=offset)).isoformat() for offset in range(HORIZON)]
@@ -588,23 +786,27 @@ def generate_purchase(db, payload) -> dict:
 
 
 def training_report() -> dict:
-    metrics = INTEGRATED_ROOT / "ai" / "results" / "metrics"
-    lstm = _read_json(metrics / "lstm_metrics.json")
-    shelf = _read_json(metrics / "shelf_life_metrics.json")
-    lstm_test = (lstm or {}).get("test_lstm") or {}
+    shelf = _read_json(INTEGRATED_ROOT / "ai" / "results" / "metrics" / "shelf_life_metrics.json")
     shelf_test = (shelf or {}).get("test_selected") or {}
     return {
         "live": False,
         "label": "Saved training report. These figures are not live predictions and they are not calculated from restaurant operations.",
         "lstm": {
-            "model_version": "lstm-demand-v1",
-            "selected_model": (lstm or {}).get("selected_model"),
-            "use_calendar": (lstm or {}).get("use_calendar"),
-            "closed_weekdays": (lstm or {}).get("closed_weekdays"),
-            "test_median_r2": lstm_test.get("median_r2"),
-            "test_median_wape": lstm_test.get("median_wape"),
-            "ingredients": lstm_test.get("n_ingredients"),
-            "evaluation_note": (lstm or {}).get("evaluation"),
+            "model_version": V6_MODEL_VERSION,
+            "lookback": 14,
+            "horizon": 7,
+            "ensemble_checkpoints": [
+                "checkpoint_best_s42.pt",
+                "checkpoint_best_s43.pt",
+                "checkpoint_best_s44.pt",
+            ],
+            "test_median_r2": None,
+            "test_median_wape": None,
+            "ingredients": 41,
+            "evaluation_note": (
+                "V6 evaluation metrics are not stored in the legacy metrics file. "
+                "The retired 28-day LSTM figures are no longer reported."
+            ),
         },
         "shelf_life": {
             "model_version": (shelf or {}).get("model_version"),
@@ -620,12 +822,334 @@ def training_report() -> dict:
     }
 
 
-def _merge_products(lstm, shelf) -> list[dict]:
-    lstm_products = {item["ai_product_id"]: item for item in (lstm or {}).get("products", [])}
+# ---------------------------------------------------------------------------
+# V6 operational history adapter
+# ---------------------------------------------------------------------------
+def operational_history(db, catalog_body: dict, store: str, origin: date) -> list[dict]:
+    """Build the original 14-column V6 history from real observations.
+
+    Every required value is validated. If any day, product, unit or customer
+    count is missing, an aggregated actionable error is raised instead of
+    padding, renaming or guessing values.
+    """
+    fit_start = _parse_day(catalog_body["fit_start"], "V6 fit_start")
+    if origin < fit_start:
+        raise IntegrationError(
+            422,
+            {
+                "code": "origin_before_fit_start",
+                "message": (
+                    f"The forecast origin {origin.isoformat()} precedes the V6 "
+                    f"history start {fit_start.isoformat()}."
+                ),
+            },
+        )
+    days = [fit_start + timedelta(days=offset) for offset in range((origin - fit_start).days + 1)]
+    products = catalog_body["products"]
+    issues: list[dict] = []
+
+    ingredients = db.query(Ingredient).all()
+    by_name: dict[str, list[Ingredient]] = {}
+    for item in ingredients:
+        by_name.setdefault(item.name.strip().casefold(), []).append(item)
+    product_to_ingredient: dict[str, Ingredient] = {}
+    for product in products:
+        matches = by_name.get(product["name"].strip().casefold(), [])
+        if len(matches) != 1:
+            issues.append(
+                {
+                    "code": "ingredient_identity",
+                    "product_id": product["ai_product_id"],
+                    "product_name": product["name"],
+                    "message": (
+                        f"Expected exactly one ingredient named {product['name']!r}; "
+                        f"found {len(matches)}."
+                    ),
+                }
+            )
+            continue
+        ingredient = matches[0]
+        compatible, _note = units_compatible(ingredient.unit_of_measure, product["unit"])
+        if not compatible:
+            issues.append(
+                {
+                    "code": "ingredient_unit",
+                    "product_id": product["ai_product_id"],
+                    "product_name": product["name"],
+                    "message": (
+                        f"Ingredient unit {ingredient.unit_of_measure!r} is not compatible "
+                        f"with V6 unit {product['unit']!r}."
+                    ),
+                }
+            )
+            continue
+        product_to_ingredient[product["ai_product_id"]] = ingredient
+
+    if issues:
+        raise _operational_error(catalog_body, store, fit_start, origin, issues)
+
+    ingredient_ids = [item.id for item in product_to_ingredient.values()]
+    rows = (
+        db.query(Consumption)
+        .filter(
+            Consumption.ingredient_id.in_(ingredient_ids),
+            Consumption.period_start >= datetime.combine(fit_start, time.min),
+            Consumption.period_start < datetime.combine(origin + timedelta(days=1), time.min),
+        )
+        .all()
+    )
+    quantity_by_key: dict[tuple[int, date], float] = {}
+    ingredient_by_id = {item.id: item for item in product_to_ingredient.values()}
+    non_daily = 0
+    for row in rows:
+        start_day = row.period_start.date() if row.period_start else None
+        end_day = row.period_end.date() if row.period_end else None
+        if start_day is None or start_day != end_day:
+            non_daily += 1
+            continue
+        ingredient = ingredient_by_id.get(row.ingredient_id)
+        if ingredient is None:
+            continue
+        if row.unit_of_measure and row.unit_of_measure != ingredient.unit_of_measure:
+            issues.append(
+                {
+                    "code": "consumption_unit",
+                    "ingredient_id": ingredient.id,
+                    "day": start_day.isoformat(),
+                    "message": (
+                        f"Consumption unit {row.unit_of_measure!r} does not match "
+                        f"ingredient unit {ingredient.unit_of_measure!r}."
+                    ),
+                }
+            )
+            continue
+        key = (row.ingredient_id, start_day)
+        if key in quantity_by_key:
+            issues.append(
+                {
+                    "code": "duplicate_consumption",
+                    "ingredient_id": ingredient.id,
+                    "day": start_day.isoformat(),
+                    "message": "More than one daily consumption record exists for this ingredient and day.",
+                }
+            )
+            continue
+        quantity_by_key[key] = float(row.real_quantity or 0.0)
+
+    missing: list[str] = []
+    for product in products:
+        ingredient = product_to_ingredient[product["ai_product_id"]]
+        for day in days:
+            if (ingredient.id, day) not in quantity_by_key:
+                missing.append(f"{product['ai_product_id']}@{day.isoformat()}")
+    if missing:
+        issues.append(
+            {
+                "code": "missing_consumption_history",
+                "message": (
+                    "The operational database does not contain one single-day consumption "
+                    "record for every required ingredient and calendar day."
+                ),
+                "missing_count": len(missing),
+                "required_count": len(products) * len(days),
+                "examples": missing[:10],
+                "multi_day_records_ignored": non_daily,
+            }
+        )
+
+    customer_counts = _customer_counts(db, store, days, issues)
+    if issues:
+        raise _operational_error(catalog_body, store, fit_start, origin, issues)
+
+    history: list[dict] = []
+    for day in days:
+        for product in products:
+            ingredient = product_to_ingredient[product["ai_product_id"]]
+            history.append(
+                {
+                    "DATE": day.isoformat(),
+                    "RESTAURANT_ID": store,
+                    "PRODUCT_ID": product["ai_product_id"],
+                    "PRODUCT_NAME": product["name"],
+                    "CATEGORY": ingredient.category or product.get("category") or "",
+                    "UNIT": product["unit"],
+                    "DAY_OF_WEEK": day.isoweekday(),
+                    "MONTH": day.month,
+                    "YEAR": day.year,
+                    "IS_WEEKEND": int(day.weekday() >= 5),
+                    "CUSTOMER_COUNT": customer_counts[day],
+                    "PREDICTED_NEXT_QUALITY_LIMIT_DATE": "",
+                    "QUOTED_SUPPLIER_UNIT_PRICE_MAD": 0.0,
+                    "DAILY_QUANTITY_USED": quantity_by_key[(ingredient.id, day)],
+                }
+            )
+    return history
+
+
+def _operational_store(catalog_body: dict) -> str:
+    store = (settings.forecast_store_id or "").strip()
+    known = list(catalog_body.get("store_ids") or [])
+    if not store:
+        raise IntegrationError(
+            422,
+            {
+                "code": "operational_store_not_configured",
+                "message": (
+                    "Operational V6 forecasting is selected but FORECAST_STORE_ID is empty. "
+                    "Set it to the restaurant's trained V6 store identity. "
+                    "The operational restaurant is never renamed to a simulation store."
+                ),
+                "supported_bundle_stores": known,
+            },
+        )
+    if store not in known:
+        raise IntegrationError(
+            422,
+            {
+                "code": "unknown_operational_store",
+                "message": (
+                    f"Store {store!r} is not part of the V6 bundle. "
+                    "An unknown restaurant cannot be renamed to SIM001 or any other store."
+                ),
+                "store_id": store,
+                "supported_bundle_stores": known,
+            },
+        )
+    return store
+
+
+def _customer_counts(db, store: str, days: list[date], issues: list[dict]) -> dict[date, int]:
+    source = _customer_count_source(db)
+    if source is None:
+        issues.append(
+            {
+                "code": "customer_history_source_missing",
+                "message": (
+                    "V6 needs a real customer count for every store and calendar day. "
+                    f"The operational schema has no populated '{CUSTOMER_COUNT_TABLE}' "
+                    f"table with columns {sorted(CUSTOMER_COUNT_COLUMNS)}."
+                ),
+                "required": sorted(CUSTOMER_COUNT_COLUMNS),
+            }
+        )
+        return {}
+    rows = db.execute(
+        text(
+            f"SELECT count_date, customer_count FROM {source} WHERE restaurant_id = :store"
+        ),
+        {"store": store},
+    ).fetchall()
+    values: dict[date, int] = {}
+    day_set = set(days)
+    duplicates: list[str] = []
+    for count_date, customer_count in rows:
+        day = count_date.date() if hasattr(count_date, "date") else date.fromisoformat(str(count_date)[:10])
+        if day not in day_set:
+            continue
+        if day in values:
+            duplicates.append(day.isoformat())
+            continue
+        values[day] = int(customer_count)
+    missing = [day.isoformat() for day in days if day not in values]
+    if duplicates:
+        issues.append(
+            {
+                "code": "duplicate_customer_counts",
+                "message": "More than one customer count exists for the same store and day.",
+                "days": duplicates[:10],
+            }
+        )
+    if missing:
+        issues.append(
+            {
+                "code": "missing_customer_counts",
+                "message": "Real customer counts are missing for some required days.",
+                "missing_count": len(missing),
+                "required_count": len(days),
+                "examples": missing[:10],
+            }
+        )
+    return values
+
+
+def _customer_count_source(db) -> str | None:
+    try:
+        inspector = inspect(db.get_bind())
+        if CUSTOMER_COUNT_TABLE not in set(inspector.get_table_names()):
+            return None
+        columns = {column["name"] for column in inspector.get_columns(CUSTOMER_COUNT_TABLE)}
+    except Exception:
+        return None
+    if CUSTOMER_COUNT_COLUMNS.issubset(columns):
+        return CUSTOMER_COUNT_TABLE
+    return None
+
+
+def _operational_error(catalog_body, store, fit_start, origin, issues):
+    return IntegrationError(
+        422,
+        {
+            "code": "operational_history_unavailable",
+            "message": (
+                "V6 cannot forecast from the operational database yet. "
+                "Required real observations are missing. No date was shifted, "
+                "no value was padded and no restaurant was renamed."
+            ),
+            "forecast_data_source": "operational",
+            "store_id": store,
+            "required": {
+                "fit_start": fit_start.isoformat(),
+                "forecast_origin": origin.isoformat(),
+                "calendar_days": (origin - fit_start).days + 1,
+                "products": len(catalog_body.get("products") or []),
+                "customer_counts": True,
+            },
+            "issues": issues,
+            "action": (
+                "Load the complete daily consumption and customer-count history for the "
+                "configured V6 store, or explicitly set FORECAST_DATA_SOURCE=simulation "
+                "for the synthetic demonstration. A restaurant outside the V6 training "
+                "stores requires retraining or calibration before operational use."
+            ),
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Helpers shared with the quality model and the optimizer
+# ---------------------------------------------------------------------------
+def _validate_forecast(result: dict, identity: dict, requested_start: str | None) -> None:
+    if result.get("product_id") != identity["ai_product_id"]:
+        raise IntegrationError(503, "The model returned a different product id. The result was discarded.")
+    if result.get("unit") != identity["model_unit"]:
+        raise IntegrationError(503, "The model returned a different unit from the mapped product. The result was discarded.")
+    daily = result.get("daily_predictions")
+    if not isinstance(daily, list) or len(daily) != HORIZON:
+        raise IntegrationError(503, "The V6 model did not return exactly seven daily predictions. The result was discarded.")
+    start = _parse_day(result.get("forecast_start_date"), "forecast_start_date")
+    if requested_start and start != _parse_day(requested_start, "forecast_start_date"):
+        raise IntegrationError(503, "The V6 model returned a different forecast start date. The result was discarded.")
+    expected = [(start + timedelta(days=offset)).isoformat() for offset in range(HORIZON)]
+    if [row.get("date") for row in daily] != expected:
+        raise IntegrationError(503, "The V6 forecast dates are not seven consecutive days. The result was discarded.")
+    quantities = []
+    for row in daily:
+        value = row.get("quantity")
+        if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            raise IntegrationError(503, "The V6 model returned a non-numeric quantity. The result was discarded.")
+        if float(value) < 0:
+            raise IntegrationError(503, "The V6 model returned a negative quantity. The result was discarded.")
+        quantities.append(float(value))
+    if abs(sum(quantities) - float(result.get("weekly_total") or 0.0)) > 0.002:
+        raise IntegrationError(503, "The V6 weekly total does not equal the sum of the seven days. The result was discarded.")
+
+
+def _merge_products(forecast, shelf) -> list[dict]:
+    demand_products = {item["ai_product_id"]: item for item in (forecast or {}).get("products", [])}
     shelf_products = {item["ai_product_id"]: item for item in (shelf or {}).get("products", [])}
     merged = []
-    for product_id in sorted(set(lstm_products) | set(shelf_products)):
-        left = lstm_products.get(product_id)
+    for product_id in sorted(set(demand_products) | set(shelf_products)):
+        left = demand_products.get(product_id)
         right = shelf_products.get(product_id)
         if left and right and left["name"] != right["name"]:
             continue
@@ -659,14 +1183,14 @@ def _optional_service(db, service_id):
     return service
 
 
-def _lstm_product(ai_product_id: str) -> dict:
-    catalog_body = lstm_catalog()
+def _v6_product(ai_product_id: str, products: list[dict] | None = None) -> dict:
+    catalog_products = products if products is not None else forecast_catalog()["products"]
     product_id = str(ai_product_id).strip()
-    for product in catalog_body["products"]:
+    for product in catalog_products:
         if product["ai_product_id"] == product_id:
             return product
-    known = ", ".join(product["ai_product_id"] for product in catalog_body["products"])
-    raise IntegrationError(422, f"Unknown model product id {product_id!r}. Known ids: {known}")
+    known = ", ".join(product["ai_product_id"] for product in catalog_products)
+    raise IntegrationError(422, f"Unknown V6 product id {product_id!r}. Known ids: {known}")
 
 
 def _shelf_product(ai_product_id: str, required: bool) -> dict | None:
@@ -683,81 +1207,6 @@ def _shelf_product(ai_product_id: str, required: bool) -> dict | None:
     if required:
         raise IntegrationError(422, f"Unknown quality-model product id {product_id!r}.")
     return None
-
-
-def _history_from_request(payload, forecast_start: str, model_unit: str):
-    history = payload.history or []
-    if len(history) != LOOKBACK:
-        raise IntegrationError(
-            422,
-            "Supply the previous 28 daily quantities in chronological order. Missing days are not padded.",
-        )
-    start = _parse_day(forecast_start, "forecast_start_date")
-    expected = [(start - timedelta(days=offset)).isoformat() for offset in range(LOOKBACK, 0, -1)]
-    dates = [point.date[:10] if point.date else None for point in history]
-    if any(dates):
-        if any(day is None for day in dates):
-            raise IntegrationError(422, "Either every history row has a date, or none do.")
-        if dates != expected:
-            raise IntegrationError(
-                422,
-                "History dates must be the 28 consecutive days immediately before the forecast start, oldest first.",
-            )
-    elif not payload.confirm_chronological_history:
-        raise IntegrationError(
-            422,
-            "History has no dates. Confirm that the 28 numbers are oldest-first and end the day before the forecast start.",
-        )
-    values = []
-    for index, point in enumerate(history, start=1):
-        if point.quantity < 0:
-            raise IntegrationError(422, f"History step {index} is negative.")
-        if point.unit and point.unit not in {model_unit, "unit"}:
-            raise IntegrationError(422, f"History step {index} uses unit {point.unit!r}, but {model_unit!r} is required.")
-        if point.unit == "unit" and model_unit != "pieces":
-            raise IntegrationError(422, f"History step {index} uses unit 'unit', but {model_unit!r} is required.")
-        values.append({"quantity": point.quantity, "unit": model_unit})
-    return values
-
-
-def _history_from_consumption(db, ingredient, forecast_start: str, model_unit: str):
-    start = _parse_day(forecast_start, "forecast_start_date")
-    expected = [(start - timedelta(days=offset)).isoformat() for offset in range(LOOKBACK, 0, -1)]
-    by_day = {}
-    skipped = 0
-    for row in ConsommationRepository(db).get_by_ingredient(ingredient.id):
-        if row.unit_of_measure != ingredient.unit_of_measure:
-            raise IntegrationError(
-                422,
-                f"A consumption record uses {row.unit_of_measure!r}, which does not match the ingredient unit.",
-            )
-        period_start = row.period_start.date().isoformat()
-        period_end = row.period_end.date().isoformat()
-        if period_start != period_end:
-            skipped += 1
-            continue
-        if period_start not in expected:
-            continue
-        if period_start in by_day:
-            raise IntegrationError(
-                409,
-                f"More than one daily consumption record exists on {period_start}. They were not added together.",
-            )
-        by_day[period_start] = float(row.real_quantity)
-    missing = [day for day in expected if day not in by_day]
-    if missing:
-        raise IntegrationError(
-            422,
-            {
-                "message": "The operational database does not contain 28 consecutive daily consumption records before the forecast start. No missing day was invented.",
-                "single_day_records_found": len(by_day),
-                "required": LOOKBACK,
-                "multi_day_records_ignored": skipped,
-                "first_missing_day": missing[0],
-                "demo_available": True,
-            },
-        )
-    return [{"date": day, "quantity": by_day[day], "unit": model_unit} for day in expected]
 
 
 def _reject_foreign_unit(unit, identity, label):
