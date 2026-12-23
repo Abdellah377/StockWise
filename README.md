@@ -2,7 +2,7 @@
 
 Restaurant stock, recipes, sales, and three existing AI tools in one application.
 
-The FastAPI backend remains the source of truth. The React app calls that API. The LSTM and XGBoost models are the trained files from the AI project. They are not retrained here.
+The FastAPI backend remains the source of truth. The React app calls that API. The V6 LSTM demand model and XGBoost quality model are the trained files from the AI project. They are not retrained here. V6 is the only demand model; the retired 28-day LSTM is gone.
 
 ## What you need
 
@@ -36,6 +36,15 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 On this machine the teammate's original virtual environment points at another computer, so a new `.venv` was created from `requirements.txt`. Do not point `DATABASE_URL` at the teammate's MySQL database unless that is intentional. The example file uses a local SQLite file, `stockwise_integrated.db`, created in the directory where you start the API.
 
 Open http://127.0.0.1:8000/docs for the generated API reference.
+
+## Demand forecasting environment
+
+V6 is the only demand model and the environment chooses its history source.
+
+- `FORECAST_DATA_SOURCE=simulation` uses the synthetic SIM001 dataset for local demonstration. Forecasts are marked synthetic and cannot be saved or used for purchasing.
+- `FORECAST_DATA_SOURCE=operational` uses real records. It also needs `FORECAST_STORE_ID` (a V6 bundle store) plus complete daily consumption and real customer counts from 2021-01-01 to the forecast origin. Missing history returns an explicit `operational_history_unavailable` error.
+
+See `docs/v6_migration.md` for the full contract and the current operational-data limits.
 
 ## Start the interface
 

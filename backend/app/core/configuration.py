@@ -48,8 +48,16 @@ class Settings(BaseSettings):
     auth_lockout_seconds: int = Field(default=900, ge=60, le=3600)
     # A single environment is the portable default. Existing Windows installs
     # can keep overriding either interpreter through their local .env file.
+    # lstm_python runs the V6 LSTM (PyTorch); xgb_python runs XGBoost.
     lstm_python: str = sys.executable
     xgb_python: str = sys.executable
+    # V6 is the only demand model. The environment decides where its history
+    # comes from. "operational" uses real restaurant records and requires a
+    # configured V6 store identity plus complete customer/consumption history.
+    # "simulation" explicitly uses the synthetic SIM001 dataset and can never
+    # be saved as an operational prediction or drive a purchase recommendation.
+    forecast_data_source: Literal["operational", "simulation"] = "operational"
+    forecast_store_id: str = ""
     # The assistant calls a tool-capable chat API. Leave these empty until a provider is chosen.
     assistant_provider: str = ""
     assistant_model: str = ""

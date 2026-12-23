@@ -6,7 +6,7 @@ The working application is `StockWise-Integrated`. The three original folders we
 
 The React app talks only to the FastAPI process on port 8000. That process owns the database and the business rules. It does not import PyTorch or XGBoost.
 
-- A forecast starts in `LSTMAdapter`, which asks `app/ai/runtime.py` to run `ai/scripts/infer_lstm.py` with the PyTorch interpreter named by `LSTM_PYTHON`.
+- A forecast starts in `LSTMAdapter`, which asks `app/ai/runtime.py` to run the V6 bridge `ai/scripts/infer_lstm_v6.py` with the PyTorch interpreter named by `LSTM_PYTHON`. The three V6 checkpoints are averaged on CPU. There is no legacy LSTM path.
 - A quality estimate starts in `FreshnessAdapter` and runs `ai/scripts/infer_shelf_life.py` with the XGBoost interpreter named by `XGB_PYTHON`.
 - A purchase recommendation starts in `OptimizerAdapter`. The rules are pure Python, so they run inside the API process from `ai/src/purchasing_optimizer.py`.
 
@@ -20,13 +20,15 @@ A forecast is accepted when the ingredient name matches the model product name, 
 
 If the names differ, the Forecast page can store an explicit confirmation in `backend/app/ai/product_mapping.json`. That confirmation also records both names. A later rename of the ingredient invalidates it.
 
-The catalog keeps a product only when the LSTM product list and the quality-model product list agree on the name.
+The catalog keeps a product only when the V6 product list and the quality-model product list agree on the name.
 
 ## History
 
-The LSTM needs 28 chronological daily quantities and then returns seven daily quantities plus their sum. The integration does not invent a missing day and does not use a value from the forecast period.
+V6 needs the original 14 columns: contiguous daily history from `2021-01-01` through the forecast origin, every required ingredient, and real customer counts. It returns seven daily quantities plus their sum. The integration does not invent a missing day, shift dates, or use a value from the forecast period.
 
-Recorded consumption is used only when each of those 28 days has one single-day real quantity. The demonstration path reads 28 consecutive days from `ai/data/StockWise_LSTM_14_Columns_2022_2025.csv` for one restaurant and labels the result as demonstration data. A demonstration result cannot be saved as an operational prediction.
+The application environment selects the source. In the explicit `simulation` environment, V6 reads the synthetic SIM001 dataset `ai/data/stockwise_v6_sim001_2021_2025.csv`. Forecasts are marked `demo_data: true` and `provenance.synthetic: true`; they cannot be saved and cannot drive purchasing.
+
+In the `operational` environment, V6 reads real rows from the database. `FORECAST_STORE_ID` must name a V6 bundle store. Every product, day, unit and customer count is validated. An unknown restaurant is never renamed, missing days are never padded, and no customer count is invented. The additive `customer_counts` table is the real source for those counts. If the required history is absent, the API returns `operational_history_unavailable` with the exact missing counts and examples.
 
 ## Quality life
 
@@ -46,9 +48,9 @@ An official expiration can remove a lot from usable stock inside the recommendat
 
 From `StockWise-Integrated`, using `backend\.venv\Scripts\python.exe`:
 
-- `pytest` of the existing suite plus the integration fixes: 28 passed.
-- `pytest backend/tests/test_model_inference.py`: 1 passed in 11.46 seconds. That test created a Tomato ingredient mapped to `ING001`, generated a labeled demonstration forecast, checked that the weekly total equals the seven daily values, estimated quality for a lot with packaging `cardboard`, confirmed the official expiration stayed `2026-12-01`, and generated a recommendation with `order_created: false`.
-- `ai/tests/test_purchasing_optimizer.py`: 11 tests, OK.
+- `pytest` of the full backend suite on the V6 branch: 74 passed, 2 skipped.
+- `pytest backend/tests/test_v6_forecast.py backend/tests/test_model_inference.py`: the V6 reference forecast, determinism, catalog, operational validation and optimizer compatibility tests ran against the real three-checkpoint ensemble on CPU.
+- `ai/tests/test_purchasing_optimizer.py`: 12 passed. The optimizer mathematics is unchanged.
 
 The same workflows were then clicked through in the browser against the running API and the local SQLite file. The results are in `docs/integration_testing.md`. Stock stayed at 3 kg after the sale, the consumption record, and the lots. The forecast, quality estimate, and purchase recommendation were labeled as estimates, and the recommendation was not stored as an order.
 

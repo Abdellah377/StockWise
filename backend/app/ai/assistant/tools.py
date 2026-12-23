@@ -9,11 +9,12 @@ from app.ai.integration import (
     HORIZON,
     estimate_quality,
     generate_forecast,
-    lstm_catalog,
     recommend_for_manager,
     resolve_product_for_ingredient,
 )
+from app.ai.runtime import forecast_catalog
 from app.ai.mapping import load_mappings, names_match
+from app.core.configuration import settings
 from app.models.lot import Lot
 from app.repositories.ingredient_repository import IngredientRepository
 from app.repositories.stock_repository import StockRepository
@@ -94,8 +95,9 @@ def get_demand_forecast(db, arguments: dict) -> dict:
     ingredient, error = _find_ingredient(db, arguments.get("ingredient_name"))
     if error:
         return error
-    start = str(arguments.get("forecast_start_date") or datetime.now().date().isoformat())[:10]
-    product = resolve_product_for_ingredient(ingredient, lstm_catalog()["products"], load_mappings())
+    start = arguments.get("forecast_start_date")
+    start = str(start)[:10] if start not in (None, "") else None
+    product = resolve_product_for_ingredient(ingredient, forecast_catalog()["products"], load_mappings())
     if product is None:
         return {"ok": False, "message": "This ingredient is not yet supported by the forecasting model."}
     try:
@@ -105,13 +107,14 @@ def get_demand_forecast(db, arguments: dict) -> dict:
                 ingredient_id=ingredient.id,
                 ai_product_id=product["ai_product_id"],
                 forecast_start_date=start,
-                history_source="consumption",
                 save=False,
             ),
         )
     except IntegrationError as exc:
         return {"ok": False, "message": _error_text(exc)}
     daily = forecast["forecast"]["daily_predictions"]
+    provenance = forecast.get("provenance") or {}
+    synthetic = bool(forecast.get("demo_data"))
     return {
         "ok": True,
         "record_type": "lstm_forecast",
@@ -120,8 +123,16 @@ def get_demand_forecast(db, arguments: dict) -> dict:
         "forecast_start_date": daily[0]["date"],
         "daily_predictions": [{"date": row["date"], "quantity": row["quantity"]} for row in daily],
         "weekly_total": forecast["forecast"]["weekly_total"],
+        "model_version": forecast["forecast"].get("model_version"),
+        "data_provenance": provenance,
+        "synthetic": synthetic,
         "saved": False,
-        "note": "This is an LSTM estimate from recorded consumption. It is not a purchase quantity.",
+        "note": (
+            "This is a synthetic V6 simulation estimate. It is not operational "
+            "consumption and it cannot be used for purchasing."
+            if synthetic
+            else "This is a V6 estimate from validated operational history. It is not a purchase quantity."
+        ),
     }
 
 
@@ -256,8 +267,19 @@ def get_purchasing_summary(db, arguments: dict) -> dict:
     as not calculated.
     """
     del arguments
+    if settings.forecast_data_source != "operational":
+        return {
+            "ok": False,
+            "record_type": "optimizer_summary",
+            "message": (
+                "The application is running on the synthetic V6 demonstration dataset. "
+                "Simulated demand cannot drive purchasing recommendations."
+            ),
+            "recommendations": [],
+            "purchase_order_created": False,
+        }
     today = datetime.now().date()
-    products = lstm_catalog()["products"]
+    products = forecast_catalog()["products"]
     mappings = load_mappings()
     candidates = []
     skipped = []
@@ -316,12 +338,12 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "get_demand_forecast",
-            "description": "Run the trained LSTM for seven daily quantities. Does not recommend a purchase.",
+            "description": "Run the V6 LSTM for seven daily quantities. Simulation results are synthetic and cannot be used for purchasing. Does not recommend a purchase.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "ingredient_name": {"type": "string"},
-                    "forecast_start_date": {"type": "string", "description": "YYYY-MM-DD. Defaults to today."},
+                    "forecast_start_date": {"type": "string", "description": "YYYY-MM-DD. Optional in the simulation environment; required for operational forecasts."},
                 },
                 "required": ["ingredient_name"],
             },

@@ -7,20 +7,12 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
-class HistoryPoint(BaseModel):
-    quantity: float
-    date: str | None = None
-    unit: str | None = None
-
-
 class PredictionGenerateRequest(BaseModel):
     ingredient_id: int
     ai_product_id: str | None = None
+    # Optional for the simulation environment (defaults to the latest supported
+    # origin). Required for operational V6 forecasts.
     forecast_start_date: str | None = None
-    history: list[HistoryPoint] | None = None
-    history_source: Literal["request", "consumption", "demo"] = "request"
-    confirm_chronological_history: bool = False
-    closed_weekdays: list[int | str] | None = None
     save: bool = False
     service_id: int | None = None
 
@@ -129,6 +121,9 @@ class PurchaseGenerateRequest(BaseModel):
     use_lot_quantities: bool = False
     save: bool = False
     service_id: int | None = None
+    # Caller-declared provenance. Synthetic V6 forecasts are rejected before any
+    # purchasing calculation or record is produced.
+    forecast_provenance: Literal["operational", "simulation", "unknown"] = "unknown"
 
     @field_validator("safety_stock")
     @classmethod

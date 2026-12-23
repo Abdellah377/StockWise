@@ -1,20 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import ErrorMessage from "../components/common/ErrorMessage.jsx";
 import { Badge, Banner, Bars, Button, Card, Field, Page, Select, Table, TextInput } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { ingredientsApi, predictionsApi, qty } from "../services/stockwise.js";
-
-function isoDate(date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-function shiftDate(iso, days) {
-  const date = new Date(`${iso}T00:00:00`);
-  date.setDate(date.getDate() + days);
-  return isoDate(date);
-}
 
 export default function ForecastPage() {
   const ingredients = useApi(() => ingredientsApi.list(), []);
@@ -23,9 +11,7 @@ export default function ForecastPage() {
   const [ingredientId, setIngredientId] = useState("");
   const [resolution, setResolution] = useState(null);
   const [resolving, setResolving] = useState(false);
-  const [historySource, setHistorySource] = useState("consumption");
   const [startDate, setStartDate] = useState("");
-  const [quantities, setQuantities] = useState({});
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
@@ -33,7 +19,9 @@ export default function ForecastPage() {
 
   const ingredient = (ingredients.data || []).find((item) => String(item.id) === ingredientId);
   const identityReady = Boolean(resolution?.supported && resolution.ai_product_id);
-  const historyDates = useMemo(() => (startDate ? Array.from({ length: 28 }, (_, index) => shiftDate(startDate, index - 28)) : []), [startDate]);
+  const simulationSource = catalog.data?.forecast_data_source === "simulation";
+  const simulation = catalog.data?.simulation;
+  const syntheticResult = Boolean(result?.demo_data);
 
   async function chooseIngredient(value) {
     setIngredientId(value);
@@ -51,40 +39,32 @@ export default function ForecastPage() {
     }
   }
 
+  function changeStartDate(value) {
+    setStartDate(value);
+    setResult(null);
+    setError("");
+  }
+
   async function generate(event) {
     event.preventDefault();
+    if (!ingredient || !identityReady) return;
+    if (simulationSource && startDate &&
+        (startDate < simulation?.first_forecast_start_date ||
+         startDate > simulation?.last_forecast_start_date)) {
+      setError("Choose a forecast start within the supported V6 date range.");
+      return;
+    }
     setRunning(true);
     setError("");
     setResult(null);
     const body = {
       ingredient_id: ingredient.id,
       ai_product_id: resolution.ai_product_id,
-      history_source: historySource,
       save: false,
     };
-    if (historySource !== "demo" || startDate) body.forecast_start_date = startDate || null;
-    if (historySource === "request") {
-      body.history = historyDates.map((date) => ({
-        date,
-        quantity: Number(quantities[date]),
-        unit: resolution.model_unit,
-      }));
-    }
+    if (startDate) body.forecast_start_date = startDate;
     try {
-      const response = await predictionsApi.generate(body);
-      setResult(response);
-      const forecast = response.forecast;
-      sessionStorage.setItem(
-        "stockwise_last_forecast",
-        JSON.stringify({
-          ingredient_id: ingredient.id,
-          ai_product_id: resolution.ai_product_id,
-          demo_data: response.demo_data,
-          planning_start_date: forecast.forecast_start_date,
-          daily_predictions: forecast.daily_predictions,
-          unit: forecast.unit,
-        })
-      );
+      setResult(await predictionsApi.generate(body));
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -120,14 +100,30 @@ export default function ForecastPage() {
     <Page
       emoji="📈"
       title="Demand forecast"
-      description="The LSTM estimates the next seven daily quantities from the previous 28 days. The result is an estimate. It is not recorded consumption and it does not order anything."
+      description="Estimate seven days of ingredient demand with the V6 LSTM model. The application selects the data source internally."
     >
       {loadError && <ErrorMessage message={loadError} onRetry={() => { ingredients.reload(); catalog.reload(); }} />}
       {catalog.data && !catalog.data.lstm_available && <Banner tone="error">{(catalog.data.errors || []).join(" ")}</Banner>}
+      {simulationSource && simulation && (
+        <Banner tone="demo" title="V6 simulation environment">
+          Forecasts use the synthetic SIM001 dataset from {simulation.first_date} to {simulation.last_date}.
+          They are not operational demand and cannot be saved or used for purchasing.
+        </Banner>
+      )}
+      {!simulationSource && catalog.data && (
+        <Banner tone="info">
+          Operational V6 forecasts require complete real customer and consumption history in this environment.
+        </Banner>
+      )}
+      {!simulationSource && catalog.data?.operational && !catalog.data.operational.configured && (
+        <Banner tone="warning">
+          No operational V6 store identity is configured for this environment. Forecasting will refuse to guess a store.
+        </Banner>
+      )}
       <Card emoji="🧠" title="Generate an estimate" tone="purple">
         <form onSubmit={generate} className="space-y-4">
           <Field label="Ingredient">
-            <Select required value={ingredientId} onChange={(event) => chooseIngredient(event.target.value)}>
+            <Select required disabled={running || saving || resolving} value={ingredientId} onChange={(event) => chooseIngredient(event.target.value)}>
               <option value="">Select</option>
               {(ingredients.data || []).map((item) => (
                 <option key={item.id} value={item.id}>{item.name} ({item.unit_of_measure})</option>
@@ -139,55 +135,38 @@ export default function ForecastPage() {
             <Banner tone="warning">{resolution.message}</Banner>
           )}
           {resolution?.unit_alias_note && <Banner tone="info">{resolution.unit_alias_note}</Banner>}
-          <Field label="History source">
-            <Select value={historySource} onChange={(event) => setHistorySource(event.target.value)}>
-              <option value="consumption">Recorded daily consumption</option>
-              <option value="request">Quantities I enter</option>
-              <option value="demo">Demonstration dataset</option>
-            </Select>
+          <Field label={simulationSource ? "Forecast start (optional)" : "Forecast start"}>
+            <TextInput
+              type="date"
+              disabled={running || saving}
+              required={!simulationSource}
+              min={simulationSource ? simulation?.first_forecast_start_date : undefined}
+              max={simulationSource ? simulation?.last_forecast_start_date : undefined}
+              value={startDate}
+              onChange={(event) => changeStartDate(event.target.value)}
+            />
+            {simulationSource && simulation && (
+              <p className="mt-1 text-xs text-slate-500">
+                Choose {simulation.first_forecast_start_date} to {simulation.last_forecast_start_date}, or leave blank to use {simulation.last_forecast_start_date}.
+              </p>
+            )}
           </Field>
-          {historySource === "demo" && (
-            <Banner tone="demo" title="Demonstration data">
-              These 28 days come from the saved training file
-              {catalog.data?.demo_dataset ? ` (${catalog.data.demo_dataset.source}, ${catalog.data.demo_dataset.first_date} to ${catalog.data.demo_dataset.last_date})` : ""}.
-              They are not this restaurant's operational history, and the result cannot be saved as an operational forecast.
-            </Banner>
-          )}
-          <Field label={historySource === "demo" ? "Forecast start (optional)" : "Forecast start"}>
-            <TextInput type="date" required={historySource !== "demo"} value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-          </Field>
-          {historySource === "request" && historyDates.length > 0 && (
-            <div className="grid gap-2 md:grid-cols-4">
-              {historyDates.map((date) => (
-                <Field key={date} label={date}>
-                  <TextInput
-                    required
-                    type="number"
-                    min="0"
-                    step="0.001"
-                    value={quantities[date] ?? ""}
-                    onChange={(event) => setQuantities({ ...quantities, [date]: event.target.value })}
-                  />
-                </Field>
-              ))}
-            </div>
-          )}
-          <Button variant="ai" disabled={!identityReady || resolving || running} type="submit">{running ? "Running the model..." : "Generate estimate"}</Button>
+          <Button variant="ai" disabled={!identityReady || resolving || running || saving} type="submit">{running ? "Running the model..." : "Generate estimate"}</Button>
         </form>
         {error && <div className="mt-3"><Banner tone="error">{error}</Banner></div>}
       </Card>
       {result && (
         <Card emoji="📈" title="Seven-day estimate" tone="purple">
-          {result.demo_data && <Banner tone="demo" title="Demonstration result">This forecast was produced from the training dataset, not from operational records.</Banner>}
-          <Banner tone="info">{result.note}</Banner>
-          <div className="mt-4 rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-600 to-emerald-600 px-5 py-4 text-white shadow-lg shadow-violet-600/20">
+          <div className="rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-600 to-emerald-600 px-5 py-4 text-white shadow-lg shadow-violet-600/20">
             <div className="text-xs font-semibold uppercase tracking-wide text-violet-100">Weekly total</div>
             <div className="mt-1 font-mono text-3xl font-bold tracking-tight">
               {qty(result.forecast.weekly_total)} <span className="text-lg font-semibold">{result.forecast.unit}</span>
             </div>
-            <p className="mt-1 text-xs text-violet-100">{result.forecast.model_version} · history: {result.history_source}</p>
+            <p className="mt-1 text-xs text-violet-100">
+              {result.forecast.model_version} · start {result.forecast.forecast_start_date}
+            </p>
           </div>
-          <div className="mb-4">
+          <div className="my-4">
             <Bars
               tone="purple"
               label="Seven-day demand estimate"
@@ -198,18 +177,13 @@ export default function ForecastPage() {
               }))}
             />
           </div>
-          <Table
-            rows={result.forecast.daily_predictions}
-            rowKey={(row) => row.date}
-            columns={[
-              { key: "date", label: "Date", render: (row) => row.date },
-              { key: "quantity", label: "Estimated quantity", render: (row) => `${qty(row.quantity)} ${result.forecast.unit}` },
-            ]}
-          />
-          <div className="mt-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button variant="secondary" disabled={result.demo_data || saving} onClick={saveWeeklyTotal}>
-              {result.demo_data ? "Demonstration results are not saved" : saving ? "Saving..." : "Save weekly total"}
+              {result.demo_data ? "Synthetic results are not saved" : saving ? "Saving..." : "Save weekly total"}
             </Button>
+            <Badge tone={syntheticResult ? "warning" : "ai"}>
+              {syntheticResult ? "Simulation data" : "Operational data"}
+            </Badge>
           </div>
         </Card>
       )}
@@ -221,6 +195,7 @@ export default function ForecastPage() {
             { key: "ingredient", label: "Ingredient", render: (row) => (ingredients.data || []).find((item) => item.id === row.ingredient_id)?.name || row.ingredient_id },
             { key: "period", label: "Period", render: (row) => row.prediction_period },
             { key: "quantity", label: "Weekly total", render: (row) => `${qty(row.predicted_quantity)} ${row.unit_of_measure}` },
+            { key: "model", label: "Model", render: (row) => row.model_version || "—" },
             { key: "status", label: "Status", render: (row) => <Badge tone="ai">{row.status}</Badge> },
           ]}
         />
