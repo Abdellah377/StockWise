@@ -190,8 +190,12 @@ def _operational_frame(rows):
     return frame
 
 
-def _forecast(source, request, cfg, scalers, frame, products):
-    pid, product = _check_product(request.get("product_id"), products)
+def _forecast_all(source, request, cfg, scalers, frame, products):
+    """Run V6 once and return every product of the store.
+
+    V6 already computes all products in one pass; returning the batch avoids
+    reloading the model once per ingredient.
+    """
     start = _select_start(request, scalers, frame, source)
     origin = start - timedelta(days=1)
 
@@ -224,34 +228,42 @@ def _forecast(source, request, cfg, scalers, frame, products):
     import torch
 
     forecasts = forecast_7_days(BUNDLE, history, origin, store, device=torch.device("cpu"))
-    rows = forecasts.loc[forecasts["PRODUCT_ID"] == pid].sort_values("DATE")
     expected = [(start + timedelta(days=offset)).isoformat() for offset in range(HORIZON)]
-    if list(rows["DATE"]) != expected:
-        raise ValueError("V6 did not return exactly the seven consecutive forecast dates.")
-    quantities = [float(value) for value in rows["FORECAST_QUANTITY_USED"]]
-    if any(not math.isfinite(value) or value < 0 for value in quantities):
-        raise ValueError("V6 returned an invalid forecast quantity.")
-    milli = [int(round(value * 1000)) for value in quantities]
     closed = [int(scalers["stores"][store]["closure_dow"])]
+    items = []
+    for pid, product in sorted(products.items()):
+        rows = forecasts.loc[forecasts["PRODUCT_ID"] == pid].sort_values("DATE")
+        if list(rows["DATE"]) != expected:
+            raise ValueError("V6 did not return exactly the seven consecutive forecast dates.")
+        quantities = [float(value) for value in rows["FORECAST_QUANTITY_USED"]]
+        if any(not math.isfinite(value) or value < 0 for value in quantities):
+            raise ValueError("V6 returned an invalid forecast quantity.")
+        milli = [int(round(value * 1000)) for value in quantities]
+        items.append(
+            {
+                "product_id": pid,
+                "product_name": product["name"],
+                "category": product["category"],
+                "unit": product["unit"],
+                "forecast_start_date": start.isoformat(),
+                "forecast_origin": origin.isoformat(),
+                "daily_predictions": [
+                    {"date": day, "quantity": value / 1000}
+                    for day, value in zip(expected, milli)
+                ],
+                "weekly_total": sum(milli) / 1000,
+            }
+        )
 
     return {
-        "product_id": pid,
-        "product_name": product["name"],
-        "category": product["category"],
-        "unit": product["unit"],
-        "forecast_start_date": start.isoformat(),
-        "forecast_origin": origin.isoformat(),
-        "daily_predictions": [
-            {"date": day, "quantity": value / 1000}
-            for day, value in zip(expected, milli)
-        ],
-        "weekly_total": sum(milli) / 1000,
         "model_version": VERSION,
         "restaurant_id": store,
         "lookback": int(cfg["lookback"]),
         "horizon": HORIZON,
         "closed_weekdays": closed,
         "demo_data": synthetic,
+        "forecast_start_date": start.isoformat(),
+        "forecast_origin": origin.isoformat(),
         "data_provenance": {
             "source": source,
             "synthetic": synthetic,
@@ -264,6 +276,23 @@ def _forecast(source, request, cfg, scalers, frame, products):
                 else "Operational restaurant history validated from recorded database observations."
             ),
         },
+        "products": items,
+    }
+
+
+def _forecast(source, request, cfg, scalers, frame, products):
+    pid, _product = _check_product(request.get("product_id"), products)
+    batch = _forecast_all(source, request, cfg, scalers, frame, products)
+    item = next(row for row in batch["products"] if row["product_id"] == pid)
+    return {
+        **item,
+        "model_version": batch["model_version"],
+        "restaurant_id": batch["restaurant_id"],
+        "lookback": batch["lookback"],
+        "horizon": batch["horizon"],
+        "closed_weekdays": batch["closed_weekdays"],
+        "demo_data": batch["demo_data"],
+        "data_provenance": batch["data_provenance"],
     }
 
 
@@ -282,8 +311,13 @@ def main() -> int:
             if source not in {"simulation", "operational"}:
                 raise ValueError("V6 predict requires an explicit source: simulation or operational.")
             result = _forecast(source, request, cfg, scalers, frame, products)
+        elif mode == "predict_all":
+            source = request.get("source")
+            if source not in {"simulation", "operational"}:
+                raise ValueError("V6 predict_all requires an explicit source: simulation or operational.")
+            result = _forecast_all(source, request, cfg, scalers, frame, products)
         else:
-            raise ValueError("V6 bridge supports catalog and predict only.")
+            raise ValueError("V6 bridge supports catalog, predict and predict_all only.")
         payload = {"ok": True, "result": result}
         status = 0
     except ValueError as exc:

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import ErrorMessage from "../components/common/ErrorMessage.jsx";
-import { Badge, Banner, Bars, Button, Card, Field, Page, Select, Table, TextInput } from "../components/ui.jsx";
+import DemandForecastCard from "../components/assistant/DemandForecastCard.jsx";
+import { Badge, Banner, Button, Card, Field, Page, Select, Table, TextInput } from "../components/ui.jsx";
 import { useApi } from "../hooks/useApi.js";
 import { ingredientsApi, predictionsApi, qty } from "../services/stockwise.js";
 
@@ -157,27 +158,15 @@ export default function ForecastPage() {
       </Card>
       {result && (
         <Card emoji="📈" title="Seven-day estimate" tone="purple">
-          <div className="rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-600 to-emerald-600 px-5 py-4 text-white shadow-lg shadow-violet-600/20">
-            <div className="text-xs font-semibold uppercase tracking-wide text-violet-100">Weekly total</div>
-            <div className="mt-1 font-mono text-3xl font-bold tracking-tight">
-              {qty(result.forecast.weekly_total)} <span className="text-lg font-semibold">{result.forecast.unit}</span>
-            </div>
-            <p className="mt-1 text-xs text-violet-100">
-              {result.forecast.model_version} · start {result.forecast.forecast_start_date}
-            </p>
-          </div>
-          <div className="my-4">
-            <Bars
-              tone="purple"
-              label="Seven-day demand estimate"
-              items={result.forecast.daily_predictions.map((row) => ({
-                label: row.date.slice(5),
-                value: row.quantity,
-                display: `${qty(row.quantity)} ${result.forecast.unit}`,
-              }))}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <DemandForecastCard
+            forecast={{
+              ...result.forecast,
+              ingredient_name: ingredient?.name,
+              provenance: result.provenance?.source || (result.demo_data ? "simulation" : "operational"),
+            }}
+            showBadge={false}
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button variant="secondary" disabled={result.demo_data || saving} onClick={saveWeeklyTotal}>
               {result.demo_data ? "Synthetic results are not saved" : saving ? "Saving..." : "Save weekly total"}
             </Button>

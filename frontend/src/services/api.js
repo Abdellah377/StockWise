@@ -114,6 +114,17 @@ class ApiClient {
     const timeoutMs = options.timeout || 20000;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const externalSignal = options.signal;
+    let signal = controller.signal;
+    if (externalSignal) {
+      if (typeof AbortSignal.any === "function") {
+        signal = AbortSignal.any([controller.signal, externalSignal]);
+      } else if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+      }
+    }
     try {
       const authorization = options.auth !== false && this.accessToken
         ? { Authorization: `Bearer ${this.accessToken}` }
@@ -127,7 +138,7 @@ class ApiClient {
           ...(options.headers || {}),
         },
         body: options.body,
-        signal: controller.signal,
+        signal,
       });
       clearTimeout(timeoutId);
       if (!response.ok) {
@@ -148,6 +159,7 @@ class ApiClient {
     } catch (error) {
       clearTimeout(timeoutId);
       if (error.name === "AbortError") {
+        if (externalSignal?.aborted) throw new Error("Request cancelled.");
         throw new Error(`The request timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
       }
       throw error;

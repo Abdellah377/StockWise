@@ -92,7 +92,10 @@ export const predictionsApi = {
 };
 
 export const assistantApi = {
-  chat: (body) => api.post("/api/assistant/chat", body, modelTimeout),
+  chat: (body, options = {}) => api.post("/api/assistant/chat", body, { timeout: 300000, ...options }),
+  conversations: () => api.get("/api/assistant/conversations", { timeout: 30000 }),
+  conversation: (id) => api.get(`/api/assistant/conversations/${encodeURIComponent(id)}`, { timeout: 30000 }),
+  removeConversation: (id) => api.delete(`/api/assistant/conversations/${encodeURIComponent(id)}`, { timeout: 30000 }),
 };
 
 export const purchasingApi = {

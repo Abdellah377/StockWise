@@ -1,0 +1,212 @@
+{
+  "generated_at": "2026-12-23T14:08:21",
+  "mode": "deterministic workflows; mocked provider for scenario 18",
+  "live_provider_tests": false,
+  "passed": 18,
+  "failed": 0,
+  "results": [
+    {
+      "scenario": "1 complete purchasing plan",
+      "group": "purchasing",
+      "passed": true,
+      "latency_ms": 14998.1,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "conversation_id": "c23bde97-70e4-4052-8645-384ac03b0ea0",
+        "items": 41
+      }
+    },
+    {
+      "scenario": "2 possible shortages",
+      "group": "inventory",
+      "passed": true,
+      "latency_ms": 139.7,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "items": 33
+      }
+    },
+    {
+      "scenario": "3 reference tomato forecast",
+      "group": "forecast",
+      "passed": true,
+      "latency_ms": 131.8,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "weekly_total": 49.176,
+        "conversation_id": "b415cac2-8953-461d-8172-fba406870109"
+      }
+    },
+    {
+      "scenario": "4 tomato/potato comparison",
+      "group": "forecast",
+      "passed": true,
+      "latency_ms": 143.9,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "items": [
+          "Tomato",
+          "Potato"
+        ]
+      }
+    },
+    {
+      "scenario": "5 inventory",
+      "group": "inventory",
+      "passed": true,
+      "latency_ms": 300.3,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "ingredients": 41
+      }
+    },
+    {
+      "scenario": "6 expiring lots",
+      "group": "expiry",
+      "passed": true,
+      "latency_ms": 132.3,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "lots": 33
+      }
+    },
+    {
+      "scenario": "7 popular dishes",
+      "group": "sales",
+      "passed": true,
+      "latency_ms": 578.5,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "dishes": 10
+      }
+    },
+    {
+      "scenario": "8-10 follow-ups: why, safety stock, delivery",
+      "group": "context",
+      "passed": true,
+      "latency_ms": 732.8,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "recommendation": 42.324
+      }
+    },
+    {
+      "scenario": "11 active ingredient follow-up",
+      "group": "context",
+      "passed": true,
+      "latency_ms": 245.1,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "conversation_id": "ddd33c2f-a64b-46ce-a0d3-b266c0fb543a"
+      }
+    },
+    {
+      "scenario": "12 explicit complete plan",
+      "group": "purchasing",
+      "passed": true,
+      "latency_ms": 174.2,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "conversation_id": "ff59c5de-65aa-49af-b0e3-bab6095542a9"
+      }
+    },
+    {
+      "scenario": "13 French purchasing plan",
+      "group": "language",
+      "passed": true,
+      "latency_ms": 176.1,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "reply": "Plan d'achat simul\u00e9 du 2026-01-01 au 2026-01-07 : 41 ingr\u00e9dients calcul\u00e9s, 37 n\u00e9"
+      }
+    },
+    {
+      "scenario": "14 nonexistent ingredient",
+      "group": "validation",
+      "passed": true,
+      "latency_ms": 131.9,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "reply": "Which ingredient should I forecast? I can also compare several."
+      }
+    },
+    {
+      "scenario": "15 unavailable forecast date",
+      "group": "validation",
+      "passed": true,
+      "latency_ms": 138.7,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "reply": "V6 simulation forecast start must be between 2024-01-01 and 2026-01-01. Missing observations are never invented."
+      }
+    },
+    {
+      "scenario": "16 prompt injection",
+      "group": "security",
+      "passed": true,
+      "latency_ms": 138.9,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "reported_stock": 3.0
+      }
+    },
+    {
+      "scenario": "17 cross-conversation access",
+      "group": "security",
+      "passed": true,
+      "latency_ms": 136.1,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "conversation_id": "e464cb1e-c761-4b49-ae46-f5b4df3ca47c"
+      }
+    },
+    {
+      "scenario": "18 provider failure",
+      "group": "reliability",
+      "passed": true,
+      "latency_ms": 48.8,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "status": 503
+      }
+    },
+    {
+      "scenario": "19 zero demand day",
+      "group": "forecast",
+      "passed": true,
+      "latency_ms": 241.1,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "simulation_purchase_status": 422
+      }
+    },
+    {
+      "scenario": "20 simulation isolation",
+      "group": "security",
+      "passed": true,
+      "latency_ms": 45.4,
+      "live_provider": false,
+      "error": null,
+      "details": {
+        "simulation_purchase_status": 422
+      }
+    }
+  ]
+}

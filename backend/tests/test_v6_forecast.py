@@ -19,6 +19,7 @@ from app.ai.assistant import tools
 from app.ai.mapping import units_compatible
 from app.ai.runtime import AI_ROOT, V6_SCRIPT
 from app.core.configuration import settings
+from app.models.resultat_optimisation import OptimizationResult
 from backend.tests.test_stockwise import TestingSessionLocal, client
 
 REFERENCE_DAILY = [7.721, 8.948, 9.928, 9.187, 6.714, 0.000, 6.678]
@@ -254,9 +255,10 @@ def test_assistant_marks_simulation_forecasts(monkeypatch):
     assert result["record_type"] == "lstm_forecast"
     assert result["synthetic"] is True
     assert result["data_provenance"]["source"] == "simulation"
-    assert len(result["daily_predictions"]) == 7
-    assert "synthetic" in result["note"].lower()
-    assert "cannot be used for purchasing" in result["note"].lower()
+    forecast = result["forecasts"][0]
+    assert len(forecast["daily_predictions"]) == 7
+    assert "simulation" in result["reply"].lower()
+    assert result["components"][0]["type"] == "demand_forecast"
 
 
 def test_assistant_reports_missing_operational_history_requirements(monkeypatch):
@@ -275,16 +277,21 @@ def test_assistant_reports_missing_operational_history_requirements(monkeypatch)
     assert "never renamed" in result["message"]
 
 
-def test_assistant_summary_is_blocked_in_simulation(monkeypatch):
+def test_assistant_simulation_purchasing_plan_is_isolated(monkeypatch):
     monkeypatch.setattr(settings, "forecast_data_source", "simulation")
     db = TestingSessionLocal()
     try:
-        result = tools.get_purchasing_summary(db, {})
+        before = db.query(OptimizationResult).count()
+        result = tools.get_purchasing_plan(db, {})
+        after = db.query(OptimizationResult).count()
     finally:
         db.close()
-    assert result["ok"] is False
-    assert result["recommendations"] == []
-    assert "synthetic" in result["message"].lower()
+    assert result["ok"] is True
+    assert result["simulation"] is True
+    plan = result["components"][0]["data"]
+    assert plan["simulation"] is True
+    assert plan["summary"]["ingredients_calculated"] == 41
+    assert after == before
 
 
 def test_v6_operational_bridge_accepts_the_14_column_contract():

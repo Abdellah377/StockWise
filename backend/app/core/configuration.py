@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     assistant_model: str = ""
     assistant_api_key: str = ""
     assistant_base_url: str = ""
+    assistant_request_timeout_seconds: int = Field(default=90, ge=10, le=300)
+    assistant_max_retries: int = Field(default=1, ge=0, le=3)
+    assistant_max_output_tokens: int = Field(default=700, ge=100, le=4000)
+    assistant_temperature: float = Field(default=0.2, ge=0.0, le=1.0)
 
     @property
     def is_production(self) -> bool:

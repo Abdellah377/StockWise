@@ -14,9 +14,11 @@ the history source:
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 
 from sqlalchemy import inspect, text
 
@@ -39,6 +41,7 @@ from app.ai.runtime import (
     INTEGRATED_ROOT,
     V6_MODEL_VERSION,
     forecast_catalog,
+    predict_demand_batch,
     predict_shelf_life,
     shelf_catalog,
 )
@@ -192,11 +195,8 @@ def generate_forecast(db, payload) -> dict:
                     ),
                 },
             )
-        request = {
-            "ai_product_id": identity["ai_product_id"],
-            "source": "simulation",
-            "forecast_start_date": requested_start,
-        }
+        batch = simulation_batch(requested_start)
+        result = _flatten_batch_item(batch, identity["ai_product_id"])
     else:
         if not requested_start:
             raise IntegrationError(422, "forecast_start_date is required for operational V6 forecasts.")
@@ -211,8 +211,8 @@ def generate_forecast(db, payload) -> dict:
             "store": store,
             "history": history,
         }
+        result = LSTMAdapter().request_prediction(request)
 
-    result = LSTMAdapter().request_prediction(request)
     _reject_placeholder(result)
     _validate_forecast(result, identity, requested_start)
     provenance = result.get("data_provenance") or {}
@@ -253,6 +253,134 @@ def generate_forecast(db, payload) -> dict:
             "This is not a recorded consumption and it does not change stock."
         ),
     }
+
+
+@lru_cache(maxsize=4)
+def _cached_simulation_batch(start_key: str) -> dict:
+    batch = predict_demand_batch(
+        {
+            "source": "simulation",
+            "forecast_start_date": None if start_key == "latest" else start_key,
+        }
+    )
+    _validate_batch(batch)
+    return batch
+
+
+def simulation_batch(forecast_start_date: str | None = None) -> dict:
+    """Return all 41 V6 simulation forecasts, reusing one cached inference."""
+    catalog = forecast_catalog()
+    bounds = catalog["simulation"]
+    if not forecast_start_date:
+        # Resolve the default once so every caller shares the same cache entry.
+        forecast_start_date = bounds["last_forecast_start_date"]
+    key = str(forecast_start_date)[:10]
+    first = bounds["first_forecast_start_date"]
+    last = bounds["last_forecast_start_date"]
+    try:
+        parsed = date.fromisoformat(key)
+    except ValueError as exc:
+        raise IntegrationError(
+            422, f"Could not parse forecast_start_date: {forecast_start_date!r}. Use YYYY-MM-DD."
+        ) from exc
+    if not date.fromisoformat(first) <= parsed <= date.fromisoformat(last):
+        raise IntegrationError(
+            422,
+            f"V6 simulation forecast start must be between {first} and {last}. "
+            "Missing observations are never invented.",
+        )
+    return copy.deepcopy(_cached_simulation_batch(key))
+
+
+def _flatten_batch_item(batch: dict, product_id: str) -> dict:
+    item = next(
+        (row for row in batch.get("products", []) if row.get("product_id") == product_id),
+        None,
+    )
+    if item is None:
+        raise IntegrationError(503, "V6 did not return the requested product. The result was discarded.")
+    return {
+        **item,
+        "model_version": batch.get("model_version"),
+        "restaurant_id": batch.get("restaurant_id"),
+        "lookback": batch.get("lookback"),
+        "horizon": batch.get("horizon"),
+        "closed_weekdays": batch.get("closed_weekdays"),
+        "demo_data": batch.get("demo_data"),
+        "data_provenance": batch.get("data_provenance"),
+    }
+
+
+def _validate_batch(batch: dict) -> None:
+    if batch.get("model_version") != V6_MODEL_VERSION:
+        raise IntegrationError(503, "The demand model is not the V6 ensemble. The result was discarded.")
+    products = batch.get("products")
+    if not isinstance(products, list) or not products:
+        raise IntegrationError(503, "V6 returned no products. The result was discarded.")
+    if len(products) != len(forecast_catalog()["products"]):
+        raise IntegrationError(503, "V6 did not return every supported product. The result was discarded.")
+    seen = set()
+    for item in products:
+        product_id = item.get("product_id")
+        if not product_id or product_id in seen:
+            raise IntegrationError(503, "V6 returned a duplicate or missing product id. The result was discarded.")
+        seen.add(product_id)
+        daily = item.get("daily_predictions")
+        if not isinstance(daily, list) or len(daily) != HORIZON:
+            raise IntegrationError(503, "V6 did not return seven days for every product. The result was discarded.")
+        days = [_parse_day(row.get("date"), "forecast date") for row in daily]
+        if any(later - earlier != timedelta(days=1) for earlier, later in zip(days, days[1:])):
+            raise IntegrationError(503, "V6 forecast dates are not consecutive. The result was discarded.")
+        quantities = []
+        for row in daily:
+            value = row.get("quantity")
+            if not isinstance(value, (int, float)) or not math.isfinite(float(value)) or float(value) < 0:
+                raise IntegrationError(503, "V6 returned an invalid quantity. The result was discarded.")
+            quantities.append(float(value))
+        if abs(sum(quantities) - float(item.get("weekly_total") or 0.0)) > 0.002:
+            raise IntegrationError(503, "A V6 weekly total is inconsistent. The result was discarded.")
+
+
+def batch_forecasts(db, forecast_start_date: str | None = None) -> dict:
+    """Return validated V6 forecasts for every supported product.
+
+    Simulation uses one cached batch inference. Operational mode validates the
+    complete real history once and runs one operational batch inference.
+    """
+    catalog_body = forecast_catalog()
+    if settings.forecast_data_source == "simulation":
+        batch = simulation_batch(forecast_start_date)
+    else:
+        if not forecast_start_date:
+            raise IntegrationError(422, "forecast_start_date is required for operational V6 forecasts.")
+        start = _parse_day(forecast_start_date, "forecast_start_date")
+        store = _operational_store(catalog_body)
+        history = operational_history(db, catalog_body, store, start - timedelta(days=1))
+        batch = predict_demand_batch(
+            {
+                "source": "operational",
+                "forecast_start_date": start.isoformat(),
+                "store": store,
+                "history": history,
+            }
+        )
+        _validate_batch(batch)
+
+    ingredients = db.query(Ingredient).all()
+    by_name = {item.name.strip().casefold(): item for item in ingredients}
+    for item in batch["products"]:
+        item["model_version"] = batch.get("model_version")
+        ingredient = by_name.get(str(item.get("product_name") or "").strip().casefold())
+        item["ingredient_id"] = ingredient.id if ingredient is not None else None
+        item["database_name"] = ingredient.name if ingredient is not None else None
+        item["backend_unit"] = (
+            ingredient.unit_of_measure
+            if ingredient is not None
+            else ("unit" if item.get("unit") == "pieces" else item.get("unit"))
+        )
+        item["minimum_stock"] = float(ingredient.min_threshold or 0) if ingredient is not None else None
+    batch["synthetic"] = bool(batch.get("demo_data"))
+    return batch
 
 
 def _quality_products() -> list[dict]:

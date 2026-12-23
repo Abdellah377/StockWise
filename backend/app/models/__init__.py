@@ -9,3 +9,4 @@ from app.models.customer_count import CustomerCount
 from app.models.lot import Lot
 from app.models.prediction import Prediction
 from app.models.resultat_optimisation import OptimizationResult
+from app.models.assistant import AssistantConversation, AssistantMessage
